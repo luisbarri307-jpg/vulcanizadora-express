@@ -1,3 +1,5 @@
+> Estado actual: consulta [docs/ESTADO-ACTUAL.md](docs/ESTADO-ACTUAL.md). El inicio público y los registros conectados son nuevos; la demostración anterior sigue en /demo.html.
+
 # Taller_Express — Nuevo proyecto
 
 Este es el proyecto abierto en Antigravity:
@@ -65,3 +67,4 @@ Base técnica: documentación oficial de [Vite](https://vite.dev/guide/) y [Thre
 15 pruebas automáticas aprobadas. Validación de fechas reales y bahías; límites de inventario; comprobación de datos locales antes de cargarlos. El menú móvil mantiene sus controles estables y no permite enfocar enlaces ocultos. Las notas de revisión se conservan al navegar y recargar, y se copian a la orden que abras desde el asistente. Esto no activa la IA.
 
 Para comprobar futuras modificaciones, usa `npm run check`. Los detalles de pruebas en navegador están en `docs/VERIFICACION.md`.
+

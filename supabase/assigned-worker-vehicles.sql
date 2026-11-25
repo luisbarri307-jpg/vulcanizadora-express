@@ -1,0 +1,1 @@
+create policy assigned_workers_read_vehicles on public.vehicles for select to authenticated using ((select private.current_role())='trabajador' and exists(select 1 from public.service_requests r where r.vehicle_id=vehicles.id and r.assigned_worker=(select auth.uid())));

@@ -1,3 +1,5 @@
+> Histórico. Para la revisión con Supabase del 25/11/2026, consulta [ESTADO-ACTUAL.md](ESTADO-ACTUAL.md).
+
 # Verificación — 24 de noviembre de 2026
 
 ## Comprobado
@@ -34,3 +36,4 @@ La revisión estilística automática señaló gradientes y sombras. Se conserva
 - Archivos confirmados en el explorador de Antigravity, proyecto `Taller_Express`.
 
 Próxima fase: formularios y permisos de operación real en un servidor independiente; conexión de infraestructura propia y después pruebas de integración. No se reutilizan secretos ni datos de Vulcanizadora Express.
+
