@@ -19,6 +19,7 @@ export function seed() {
   const date = today();
   return {
     version: 1,
+    assistantDraft: "",
     vehicles: [
       {
         id: "v1",
@@ -190,9 +191,13 @@ export function reserve(existing, slot) {
     !slot.date ||
     !slot.time ||
     !slot.resource ||
+    typeof slot.service !== "string" ||
     !slot.service.trim()
   )
     throw Error("Completa los datos de la cita.");
+  if (!validDate(slot.date)) throw Error("La fecha no es válida.");
+  if (!["Bahía 01", "Bahía 02"].includes(slot.resource))
+    throw Error("Selecciona una bahía disponible.");
   if (slot.date < today()) throw Error("Elige hoy o una fecha futura.");
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(slot.time))
     throw Error("El horario no es válido.");
@@ -226,7 +231,22 @@ export function advance(order, quotes) {
   return { ...order, stage: stages[i + 1] };
 }
 export function stockChange(item, delta) {
-  if (!Number.isInteger(delta) || item.stock + delta < 0)
+  if (
+    !Number.isSafeInteger(item.stock) ||
+    item.stock < 0 ||
+    !Number.isSafeInteger(delta) ||
+    !Number.isSafeInteger(item.stock + delta) ||
+    item.stock + delta < 0
+  )
     throw Error("No hay existencias suficientes.");
   return { ...item, stock: item.stock + delta };
+}
+
+export function validDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
+    return false;
+  const date = new Date(`${value}T12:00:00Z`);
+  return (
+    Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+  );
 }

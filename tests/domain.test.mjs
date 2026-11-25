@@ -58,3 +58,17 @@ test("inventario no permite negativos ni fracciones", () => {
   assert.throws(() => stockChange(p, -2));
   assert.throws(() => stockChange(p, 0.5));
 });
+test("agenda rechaza fechas imposibles o con formato incorrecto", () => {
+  const slot = seed().appointments[0];
+  for (const date of ["2099-02-30", "2099-13-01", "mañana", "2099-1-1"])
+    assert.throws(() => reserve([], { ...slot, date }));
+});
+test("agenda rechaza recursos desconocidos", () => {
+  assert.throws(() =>
+    reserve([], { ...seed().appointments[0], resource: "Bahía inexistente" }),
+  );
+});
+test("inventario rechaza existencias dañadas y desbordamientos", () => {
+  for (const stock of [NaN, Infinity, -1, 1.5, Number.MAX_SAFE_INTEGER])
+    assert.throws(() => stockChange({ stock }, 1));
+});

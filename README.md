@@ -49,6 +49,7 @@ Esta entrega es la nueva base visual y funcional local, no el sistema de producc
 ```powershell
 npm test
 npm run build
+npm run check
 ```
 
 ## Modelo 3D y documentación
@@ -58,3 +59,9 @@ npm run build
 Se adaptaron pintura e iluminación para esta presentación. El modelo no representa ningún automóvil de un cliente. Se conservan los créditos y condiciones en `public/models/LICENCIA.md` y `public/models/LOGOS.txt`. Las marcas del modelo pertenecen a sus titulares y no indican relación comercial con el taller.
 
 Base técnica: documentación oficial de [Vite](https://vite.dev/guide/) y [Three.js](https://threejs.org/docs/).
+
+## Última ronda de correcciones
+
+15 pruebas automáticas aprobadas. Validación de fechas reales y bahías; límites de inventario; comprobación de datos locales antes de cargarlos. El menú móvil mantiene sus controles estables y no permite enfocar enlaces ocultos. Las notas de revisión se conservan al navegar y recargar, y se copian a la orden que abras desde el asistente. Esto no activa la IA.
+
+Para comprobar futuras modificaciones, usa `npm run check`. Los detalles de pruebas en navegador están en `docs/VERIFICACION.md`.

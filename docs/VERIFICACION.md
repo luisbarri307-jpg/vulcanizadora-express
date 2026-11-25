@@ -19,3 +19,18 @@ Los flujos son locales. No se han validado integraciones de nube, pagos, correo,
 Se conservaron negro grafito y naranja, con nueva marca, tipografía, distribución y CSS. La profundidad (materiales, iluminación y sombras) responde a la instrucción del usuario de evitar una interfaz plana. No se copió la página anterior.
 
 La revisión estilística automática señaló gradientes y sombras. Se conservan como excepción deliberada: el usuario pidió profundidad y rechazó un resultado plano. También se conservan cifras de dos dígitos y placas monoespaciadas como parte del lenguaje automotriz. La inspección visual se realizó mediante navegador controlado, no mediante un segundo navegador automático.
+
+## Segunda ronda — continuación del proyecto
+
+- Respaldo previo: commit `8ef072f`.
+- Tres pruebas nuevas reprodujeron fallos y fallaron antes de corregirlos: fechas imposibles, recurso inexistente e inventario no entero/no finito/desbordado. Las tres pasan después de la corrección.
+- Cinco pruebas de almacenamiento: recuperación de la versión anterior, notas persistentes, JSON/versiones inválidas, registros incompletos y referencias/IDs/importes dañados. La validación no escribe ni altera los registros originales rechazados.
+- Total actual: **15 pruebas aprobadas**; TypeScript y compilación correctos.
+- Se eliminó el desplazamiento animado del menú móvil para mantener estables los objetivos de clic; el foco no desplaza la página al abrirlo. Navegación comprobada en los nueve destinos adicionales a Agenda, todos mostrando el encabezado esperado.
+- Anchura 360: todas las vistas recorridas sin desbordamiento horizontal (contenido de 345 o 360 px). Tablet 768: contenido 753 px. Escritorio 1440 × 900: revisión visual del centro de control y modelo 3D.
+- Borrador ficticio de revisión guardado; cambio a Vehículos; regreso y recarga; formulario de nueva orden recibió las mismas observaciones.
+- Servicio compuesto solo de espacios fue rechazado con mensaje visible.
+- Sin errores en la consola de esta sesión.
+- Archivos confirmados en el explorador de Antigravity, proyecto `Taller_Express`.
+
+Próxima fase: formularios y permisos de operación real en un servidor independiente; conexión de infraestructura propia y después pruebas de integración. No se reutilizan secretos ni datos de Vulcanizadora Express.

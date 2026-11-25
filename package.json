@@ -7,7 +7,8 @@
     "dev": "vite --host 127.0.0.1 --port 5190 --strictPort",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 5190 --strictPort",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "check": "npm test && npm run build"
   },
   "dependencies": {
     "@fontsource/barlow": "5.2.8",

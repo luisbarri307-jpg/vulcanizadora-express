@@ -45,6 +45,7 @@ import {
   stockChange,
 } from "./domain.mjs";
 import "./style.css";
+import { parseStoredData } from "./storage.mjs";
 const CarStage = lazy(() => import("./CarStage"));
 type State = ReturnType<typeof seed>;
 type Order = State["orders"][number];
@@ -66,20 +67,7 @@ function readData(): { data: State; error: string } {
   try {
     const raw = localStorage.getItem(STORE);
     if (!raw) return { data: seed(), error: "" };
-    const data = JSON.parse(raw);
-    if (
-      data.version !== 1 ||
-      ![
-        "vehicles",
-        "orders",
-        "quotes",
-        "appointments",
-        "inventory",
-        "ledger",
-        "notifications",
-      ].every((k) => Array.isArray(data[k]))
-    )
-      throw Error();
+    const data = parseStoredData(raw);
     return { data, error: "" };
   } catch {
     return {
@@ -124,11 +112,13 @@ function App() {
   }, []);
   useEffect(() => {
     if (!mobile) return;
-    closeMenu.current?.focus();
+    closeMenu.current?.focus({ preventScroll: true });
     const escape = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setMobile(false);
-        requestAnimationFrame(() => menuButton.current?.focus());
+        requestAnimationFrame(() =>
+          menuButton.current?.focus({ preventScroll: true }),
+        );
       }
     };
     addEventListener("keydown", escape);
@@ -1279,8 +1269,18 @@ function App() {
                 <textarea
                   placeholder="Por ejemplo: vibración al frenar, desde cuándo ocurre y en qué condiciones."
                   rows={4}
+                  maxLength={1000}
+                  value={data.assistantDraft}
+                  onChange={(e) =>
+                    setData((s) => ({ ...s, assistantDraft: e.target.value }))
+                  }
                 />
               </label>
+              <p className="tiny">
+                {storageError
+                  ? "No se pudo guardar el borrador. Exporta una copia antes de cerrar."
+                  : "Borrador guardado en este navegador. Se copiará a las observaciones al abrir una orden desde aquí."}
+              </p>
               <div className="notice">
                 <AlertCircle size={18} />
                 Pendiente: conectar el proveedor de IA y validar las respuestas
@@ -1426,7 +1426,12 @@ function App() {
               </label>
               <label>
                 Observaciones
-                <textarea name="notes" rows={3} maxLength={1000} />
+                <textarea
+                  name="notes"
+                  rows={3}
+                  maxLength={1000}
+                  defaultValue={page === "asistente" ? data.assistantDraft : ""}
+                />
               </label>
             </>
           )}
