@@ -73,3 +73,4 @@ src/demo.tsx y src/style.css: demostración anterior conservada.
 - Se corrigió validación de correo/perfil en login, revocación de sesión nueva al elegir perfil incorrecto, JSON inválido que devolvía 500 y selección de perfil desconocido por URL.
 - 28 pruebas automáticas y compilación aprobadas. Prueba real local contra Supabase: login, sesión, lectura y aislamiento entre los tres roles aprobados con cuentas temporales. No se alteraron cuentas existentes.
 - El propietario aún no tiene una cuenta con su correo indicado; no se creó contraseña en su nombre ni se verificó envío de correo.
+- Publicación dpl_8c1NyfXsFEDZVMiAVMWHaEPXAeN5 READY; login, sesión, lectura y aislamiento de los tres roles comprobados también en HTTPS público. Cuentas QA eliminadas tras cerrar sesiones; comprobación cero cuentas de prueba restantes.
