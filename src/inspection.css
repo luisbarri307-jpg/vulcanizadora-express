@@ -1,0 +1,32 @@
+.inspection-toolbar {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  z-index: 3;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.inspection-toolbar button {
+  margin: 0 !important;
+  background: #19191de8;
+  color: #fff;
+  border: 1px solid #666;
+  padding: 10px 14px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.inspection-toolbar button[aria-pressed="true"] {
+  border-color: #ff6b00;
+  background: #3a2419;
+}
+.inspection-toolbar button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+.inspection-toolbar button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 3px;
+}

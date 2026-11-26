@@ -17,6 +17,7 @@ const mime = {
   ".js": "text/javascript",
   ".css": "text/css",
   ".png": "image/png",
+  ".webp": "image/webp",
   ".svg": "image/svg+xml",
   ".glb": "model/gltf-binary",
   ".woff2": "font/woff2",

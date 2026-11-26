@@ -1,4 +1,8 @@
-import {validateAccount,validateVehicle,validateRequest} from "./validation.mjs";
+import {
+  validateAccount,
+  validateVehicle,
+  validateRequest,
+} from "./validation.mjs";
 import { useEffect, useState, lazy, Suspense, FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -96,7 +100,12 @@ function App() {
   }, [hash]);
   const isAccess = hash.startsWith("#acceso/"),
     isPortal = hash === "#mi-taller";
-  const role = (hash.split("/")[1] || "cliente") as Role;
+  const requestedRole = hash.split("/")[1];
+  const role: Role = ["cliente", "trabajador", "administrador"].includes(
+    requestedRole,
+  )
+    ? (requestedRole as Role)
+    : "cliente";
   return (
     <>
       <a className="skip" href="#contenido">
@@ -166,7 +175,25 @@ function App() {
         <Brand />
         <p>Precisión en cada detalle.</p>
         <a href="/demo.html">Explorar panel de demostración ↗</a>
-        <small>Taller Express · Proyecto independiente</small>
+        <small>
+          Taller Express · Proyecto independiente. Fotografías de referencia:{" "}
+          <a
+            href="https://www.pexels.com/photo/black-sports-car-parked-inside-a-garage-8664298/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Jae Park
+          </a>{" "}
+          y{" "}
+          <a
+            href="https://www.pexels.com/photo/a-black-sports-car-parked-in-front-of-a-garage-27258919/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Erik Mclean
+          </a>{" "}
+          / Pexels.
+        </small>
       </footer>
     </>
   );
@@ -178,8 +205,8 @@ function Home() {
       <section className="hero" aria-labelledby="hero-title">
         <img
           className="hero-image"
-          src="/hero-taller.png"
-          alt="Deportivo negro frente a una nube naranja sobre un piso reflectante"
+          src="/photos/inicio-taller.png"
+          alt="Fotografía de un deportivo negro en un garaje, por Jae Park"
           fetchPriority="high"
         />
         <div className="hero-shade" />
@@ -256,12 +283,13 @@ function Home() {
             <br />
             hacen <em>la diferencia.</em>
           </h2>
-          <p>Explora nuestro deportivo conceptual desde cualquier ángulo.</p>
+          <p>Explora el Challenger R/T por fuera y por debajo.</p>
+          <p className="muted">Vista exterior e inferior de la carrocería. Este modelo no incluye piezas mecánicas internas ni aperturas.</p>
           <p className="muted">
-            Modelo ilustrativo. No representa un vehículo de cliente. Car
-            Concept de Eric Chadwick / Darmstadt Graphics Group, CC BY 4.0.{" "}
+            Modelo ilustrativo. No representa un vehículo de cliente. Dodge
+            Challenger R/T de vecarz, CC BY 4.0.{" "}
             <a
-              href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept"
+              href="https://sketchfab.com/3d-models/dodge-challenger-rt-wwwvecarzcom-73b11a33ba8c4a64a7c06ebb0fe7a93a"
               target="_blank"
               rel="noreferrer"
             >
@@ -280,11 +308,11 @@ function Home() {
           ) : (
             <>
               <img
-                src="/hero-taller.png"
-                alt="Vista frontal del deportivo conceptual"
+                src="/photos/deportivo-exterior.webp"
+                alt="Fotografía de un deportivo frente a un garaje, por Erik Mclean"
                 loading="lazy"
               />
-              <span className="stage-caption">CONCEPT / 360°</span>
+              <span className="stage-caption">CHALLENGER / 360°</span>
             </>
           )}
         </div>
@@ -358,15 +386,18 @@ function Access({ role, onLogin }: { role: Role; onLogin: () => void }) {
   }, [role]);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if(busy)return;
+    if (busy) return;
     const form = e.currentTarget;
     const data = Object.fromEntries(new FormData(form));
     setBusy(true);
     setError("");
     setMessage("");
     try {
-      const checked=register?validateAccount(data):data;
-      const r = await api(register ? "register" : "login", { ...checked, role });
+      const checked = register ? validateAccount(data) : data;
+      const r = await api(register ? "register" : "login", {
+        ...checked,
+        role,
+      });
       if (!register || r.active) onLogin();
       else {
         setMessage(r.message);
@@ -381,7 +412,10 @@ function Access({ role, onLogin }: { role: Role; onLogin: () => void }) {
   return (
     <main className="access-page" id="contenido">
       <div className="access-art">
-        <img src="/hero-taller.png" alt="Deportivo conceptual Taller Express" />
+        <img
+          src="/photos/inicio-taller.png"
+          alt="Fotografía de un deportivo negro en un garaje"
+        />
         <div>
           <p className="eyebrow">BIENVENIDO A TU ESPACIO</p>
           <h1>
@@ -514,14 +548,15 @@ function Portal({
   }, []);
   async function save(e: FormEvent<HTMLFormElement>, route: string) {
     e.preventDefault();
-    if(busy)return;
+    if (busy) return;
     const form = e.currentTarget;
     setBusy(true);
     setError("");
     setNotice("");
     try {
-      const input=Object.fromEntries(new FormData(form));
-      const checked=route==="vehicles"?validateVehicle(input):validateRequest(input);
+      const input = Object.fromEntries(new FormData(form));
+      const checked =
+        route === "vehicles" ? validateVehicle(input) : validateRequest(input);
       await api(route, checked);
       form.reset();
       await refresh();
