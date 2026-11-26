@@ -5,8 +5,14 @@ import { RotateCcw, Move3D } from "lucide-react";
 export default function CarStage() {
   const host = useRef<HTMLDivElement>(null);
   const reset = useRef<() => void>(() => {});
-  const inspect = useRef<(underside: boolean) => void>(() => {});
-  const [underside, setUnderside] = useState(false);
+  const inspect = useRef<(view: "exterior" | "interior" | "inferior") => void>(
+    () => {},
+  );
+  const doors = useRef<(open: boolean) => void>(() => {});
+  const [doorsOpen, setDoorsOpen] = useState(false);
+  const [view, setView] = useState<"exterior" | "interior" | "inferior">(
+    "exterior",
+  );
   const [status, setStatus] = useState("Cargando vehículo 3D…");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -124,22 +130,31 @@ export default function CarStage() {
       };
       const observer = new ResizeObserver(resize);
       observer.observe(el);
-      inspect.current = (below) => {
-        platform.visible = !below;
-        ring.visible = !below;
-        camera.position.set(4.3, below ? -3.5 : 2.5, 4.3);
-        controls.target.set(0, 0.7, 0);
+      inspect.current = (next) => {
+        const inside = next === "interior",
+          below = next === "inferior";
+        platform.visible = !inside && !below;
+        ring.visible = platform.visible;
+        controls.minDistance = inside ? 0.1 : 3;
+        controls.maxDistance = inside ? 1.7 : 10;
+        camera.near = inside ? 0.01 : 0.1;
+        camera.fov = inside ? 75 : 35;
+        camera.updateProjectionMatrix();
+        if (inside) {
+          camera.position.set(0, 0.91, 0.28);
+          controls.target.set(0, 0.72, 1.15);
+        } else {
+          camera.position.set(4.3, below ? -3.5 : 2.5, 4.3);
+          controls.target.set(0, 0.7, 0);
+        }
         controls.update();
         render();
       };
       const resetCamera = () => {
-        setUnderside(false);
-        platform.visible = true;
-        ring.visible = true;
-        camera.position.set(4.3, 2.5, 4.3);
-        controls.target.set(0, 0.7, 0);
-        controls.update();
-        render();
+        setView("exterior");
+        setDoorsOpen(false);
+        doors.current(false);
+        inspect.current("exterior");
       };
       reset.current = resetCamera;
       const key = (e: KeyboardEvent) => {
@@ -200,7 +215,7 @@ export default function CarStage() {
       };
       resize();
       const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-      const response = await fetch("/models/challenger-optimized.glb", {
+      const response = await fetch("/models/deportivo-interactivo.glb", {
         signal: abort.signal,
       });
       if (!response.ok) throw new Error("Modelo no disponible");
@@ -249,6 +264,23 @@ export default function CarStage() {
         }
       });
       scene.add(car);
+      const left = car.getObjectByName("BodyDoorLColor1");
+      const right = car.getObjectByName("BodyDoorRColor1");
+      if (!left || !right) throw new Error("Faltan las puertas del modelo");
+      const leftClosed = left.quaternion.clone(),
+        rightClosed = right.quaternion.clone();
+      doors.current = (open) => {
+        left.quaternion.copy(leftClosed);
+        right.quaternion.copy(rightClosed);
+        if (open) {
+          left.rotateZ(-1.05);
+          right.rotateZ(1.05);
+        }
+        render();
+      };
+      const cabinLight = new T.PointLight(0xffeedc, 1.5, 3);
+      cabinLight.position.set(0, 0.95, 0);
+      scene.add(cabinLight);
       scene.add(new T.HemisphereLight(0xffffff, 0xb6b9cd, 1.4));
       setStatus("");
       render();
@@ -275,29 +307,36 @@ export default function CarStage() {
       <div
         className="inspection-toolbar"
         role="group"
-        aria-label="Vista del Challenger"
+        aria-label="Vistas del deportivo"
       >
+        {(["exterior", "interior", "inferior"] as const).map((next) => (
+          <button
+            key={next}
+            type="button"
+            disabled={!!status}
+            aria-pressed={view === next}
+            onClick={() => {
+              setView(next);
+              inspect.current(next);
+            }}
+          >
+            {next === "exterior"
+              ? "Exterior"
+              : next === "interior"
+                ? "Interior"
+                : "Parte inferior"}
+          </button>
+        ))}
         <button
           type="button"
           disabled={!!status}
-          aria-pressed={!underside}
+          aria-pressed={doorsOpen}
           onClick={() => {
-            setUnderside(false);
-            inspect.current(false);
+            setDoorsOpen(!doorsOpen);
+            doors.current(!doorsOpen);
           }}
         >
-          Exterior
-        </button>
-        <button
-          type="button"
-          disabled={!!status}
-          aria-pressed={underside}
-          onClick={() => {
-            setUnderside(true);
-            inspect.current(true);
-          }}
-        >
-          Ver parte inferior
+          {doorsOpen ? "Cerrar puertas" : "Abrir puertas"}
         </button>
       </div>
       {status && (

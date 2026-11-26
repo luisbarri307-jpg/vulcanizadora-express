@@ -74,3 +74,9 @@ src/demo.tsx y src/style.css: demostración anterior conservada.
 - 28 pruebas automáticas y compilación aprobadas. Prueba real local contra Supabase: login, sesión, lectura y aislamiento entre los tres roles aprobados con cuentas temporales. No se alteraron cuentas existentes.
 - El propietario aún no tiene una cuenta con su correo indicado; no se creó contraseña en su nombre ni se verificó envío de correo.
 - Publicación dpl_8c1NyfXsFEDZVMiAVMWHaEPXAeN5 READY; login, sesión, lectura y aislamiento de los tres roles comprobados también en HTTPS público. Cuentas QA eliminadas tras cerrar sesiones; comprobación cero cuentas de prueba restantes.
+
+## Visor interior y exterior — 26 de noviembre de 2026
+- Sustituido Challenger por Car Concept con habitáculo completo. Archivo deportivo-interactivo.glb de 1.93 MB; jerarquías y pivotes conservados durante optimización.
+- Controles Exterior, Interior, Parte inferior y Abrir/Cerrar puertas. Cámara interior ajustada frente al asiento central, con volante/tablero visibles; giro, zoom y restablecimiento.
+- Comprobación visual local de interior y puertas abiertas/cerradas, sin errores de consola. Se conserva la licencia CC BY 4.0 y atribución original.
+

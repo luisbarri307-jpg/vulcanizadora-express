@@ -283,13 +283,16 @@ function Home() {
             <br />
             hacen <em>la diferencia.</em>
           </h2>
-          <p>Explora el Challenger R/T por fuera y por debajo.</p>
-          <p className="muted">Vista exterior e inferior de la carrocería. Este modelo no incluye piezas mecánicas internas ni aperturas.</p>
+          <p>Explora el exterior y entra al habitáculo del deportivo.</p>
           <p className="muted">
-            Modelo ilustrativo. No representa un vehículo de cliente. Dodge
-            Challenger R/T de vecarz, CC BY 4.0.{" "}
+            Cambia de vista para ver los asientos, el volante y el tablero.
+            También puedes abrir las puertas.
+          </p>
+          <p className="muted">
+            Modelo ilustrativo. No representa un vehículo de cliente. Car
+            Concept de Eric Chadwick / Darmstadt Graphics Group, CC BY 4.0.{" "}
             <a
-              href="https://sketchfab.com/3d-models/dodge-challenger-rt-wwwvecarzcom-73b11a33ba8c4a64a7c06ebb0fe7a93a"
+              href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept"
               target="_blank"
               rel="noreferrer"
             >
@@ -312,7 +315,7 @@ function Home() {
                 alt="Fotografía de un deportivo frente a un garaje, por Erik Mclean"
                 loading="lazy"
               />
-              <span className="stage-caption">CHALLENGER / 360°</span>
+              <span className="stage-caption">INTERIOR / EXTERIOR</span>
             </>
           )}
         </div>

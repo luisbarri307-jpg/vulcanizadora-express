@@ -1240,10 +1240,10 @@ function App() {
                 <CarStage />
               </Suspense>
               <p className="model-credit">
-                Modelo «Dodge Challenger R/T», vecarz ·
+                Modelo «Car Concept», Eric Chadwick / Darmstadt Graphics Group ·
                 CC BY 4.0. Pintura e iluminación adaptadas. No representa el
                 vehículo de un cliente.{" "}
-                <a href="/models/CHALLENGER-LICENSE.md" target="_blank" rel="noreferrer">
+                <a href="/models/LICENCIA.md" target="_blank" rel="noreferrer">
                   Créditos del modelo
                 </a>
               </p>
