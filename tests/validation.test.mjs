@@ -17,14 +17,14 @@ test("solicitud exige vehículo UUID y descripción con límite", () => {
   assert.throws(() =>
     validateRequest({
       vehicle_id: "bad",
-      service: "Frenos",
+      service: "Diagnóstico",
       description: "Ruido",
     }),
   );
   assert.throws(() =>
     validateRequest({
       vehicle_id: "11111111-1111-1111-1111-111111111111",
-      service: "Frenos",
+      service: "Diagnóstico",
       description: "x".repeat(2001),
     }),
   );

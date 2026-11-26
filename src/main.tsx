@@ -1,3 +1,4 @@
+import {validateAccount,validateVehicle,validateRequest} from "./validation.mjs";
 import { useEffect, useState, lazy, Suspense, FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -357,13 +358,15 @@ function Access({ role, onLogin }: { role: Role; onLogin: () => void }) {
   }, [role]);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if(busy)return;
     const form = e.currentTarget;
     const data = Object.fromEntries(new FormData(form));
     setBusy(true);
     setError("");
     setMessage("");
     try {
-      const r = await api(register ? "register" : "login", { ...data, role });
+      const checked=register?validateAccount(data):data;
+      const r = await api(register ? "register" : "login", { ...checked, role });
       if (!register || r.active) onLogin();
       else {
         setMessage(r.message);
@@ -511,12 +514,15 @@ function Portal({
   }, []);
   async function save(e: FormEvent<HTMLFormElement>, route: string) {
     e.preventDefault();
+    if(busy)return;
     const form = e.currentTarget;
     setBusy(true);
     setError("");
     setNotice("");
     try {
-      await api(route, Object.fromEntries(new FormData(form)));
+      const input=Object.fromEntries(new FormData(form));
+      const checked=route==="vehicles"?validateVehicle(input):validateRequest(input);
+      await api(route, checked);
       form.reset();
       await refresh();
       setNotice("Registro guardado en la base de datos.");

@@ -1,0 +1,12 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {validateAccount,validateVehicle,validateRequest} from '../src/validation.mjs';
+const vehicle={make:'Ford',model:'Fiesta',plate:'ABC123'};
+const request={vehicle_id:'11111111-1111-4111-8111-111111111111',service:'Diagnóstico',description:'Ruido en las ruedas.'};
+test('variantes de placa representan la misma placa',()=>{for(const plate of ['abc-123','ABC 123',' abc123 '])assert.equal(validateVehicle({...vehicle,plate}).plate,'ABC123')});
+test('rechaza placa corta, símbolos, código y campos vacíos',()=>{for(const plate of ['AB','<script>','ABC_123','   ','a'.repeat(16)])assert.throws(()=>validateVehicle({...vehicle,plate}));assert.throws(()=>validateVehicle({...vehicle,make:'   '}));assert.throws(()=>validateVehicle({...vehicle,model:'x\nY'}))});
+test('rechaza cuerpos JSON nulos y listas',()=>{for(const value of [null,[],42,'test']){assert.throws(()=>validateVehicle(value));assert.throws(()=>validateAccount(value));assert.throws(()=>validateRequest(value))}});
+test('normaliza nombre y correo sin alterar contraseña',()=>{const r=validateAccount({full_name:'  José   Pérez ',email:' LUIS@EXAMPLE.COM ',password:'  StrongExample123  ',role:'administrador'});assert.deepEqual(r,{full_name:'José Pérez',email:'luis@example.com',password:'  StrongExample123  '})});
+test('rechaza correos mal formados y contraseñas vacías o cortas',()=>{const x={full_name:'Ana',email:'ana@example.com',password:'StrongExample123'};for(const email of ['a@@example.com','a@foo..com','a b@foo.com','a@foo'])assert.throws(()=>validateAccount({...x,email}));for(const password of ['short',' '.repeat(12),'a'.repeat(129)])assert.throws(()=>validateAccount({...x,password}))});
+test('solicitud acepta catálogo y límites exactos',()=>{assert.equal(validateRequest(request).service,'Diagnóstico');assert.equal(validateRequest({...request,description:'a'.repeat(2000)}).description.length,2000);for(const delta of [{service:'Servicio inventado'},{description:'hola'},{description:'a'.repeat(2001)},{vehicle_id:'-'.repeat(36)}])assert.throws(()=>validateRequest({...request,...delta}))});
+test('rechaza caracteres invisibles de suplantación',()=>{assert.throws(()=>validateVehicle({...vehicle,make:'For\u202Ed'}));assert.throws(()=>validateAccount({full_name:'Ana\u200BPérez',email:'ana@example.com',password:'StrongExample123'}))});
