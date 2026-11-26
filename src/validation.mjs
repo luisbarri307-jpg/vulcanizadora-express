@@ -21,13 +21,16 @@ function field(x, name, max, label = name) {
   return value;
 }
 export function validateAccount(x) {
-  const full_name = field(x, "full_name", 100, "tu nombre");
+  const first_name = field(x, "first_name", 50, "tu nombre");
+  const last_name = field(x, "last_name", 50, "tus apellidos");
   if (
-    full_name.length < 2 ||
-    !/[\p{L}]/u.test(full_name) ||
-    /[\r\n]/.test(full_name)
+    first_name.length < 2 ||
+    last_name.length < 2 ||
+    !/[\p{L}]/u.test(first_name + last_name) ||
+    /[\r\n]/.test(first_name + last_name)
   )
-    throw bad("Escribe un nombre válido.");
+    throw bad("Escribe tu nombre y apellidos.");
+  const full_name = `${first_name} ${last_name}`;
   const email = field(x, "email", 254, "tu correo").toLowerCase();
   if (!/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email) || email.includes(".."))
     throw bad("Escribe un correo válido.");

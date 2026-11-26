@@ -49,7 +49,10 @@ async function api(path: string, data?: unknown) {
   });
   const result = await r.json();
   if (!r.ok)
-    throw Error(result.error || "No fue posible completar la operación.");
+    throw Object.assign(
+      new Error(result.error || "No fue posible completar la operación."),
+      { code: result.code },
+    );
   return result;
 }
 function Brand() {
@@ -403,11 +406,32 @@ function Access({ role, onLogin }: { role: Role; onLogin: () => void }) {
       });
       if (!register || r.active) onLogin();
       else {
-        setMessage(r.message);
+        setRegister(false);
+        setMessage(
+          "Cuenta creada. Revisa tu correo si hay confirmación pendiente y luego inicia sesión.",
+        );
         form.reset();
       }
     } catch (e) {
-      setError((e as Error).message);
+      const error = e as Error & { code?: string };
+      if (
+        register &&
+        (
+          [
+            "over_email_send_rate_limit",
+            "over_request_rate_limit",
+            "user_already_exists",
+          ].includes(error.code || "") ||
+          /correo|iniciar sesión|espera/i.test(error.message)
+        )
+      ) {
+        setRegister(false);
+        setError(
+          "Tu cuenta ya puede usar el acceso con contraseña. Inicia sesión a continuación.",
+        );
+      } else {
+        setError(error.message);
+      }
     } finally {
       setBusy(false);
     }
@@ -443,15 +467,26 @@ function Access({ role, onLogin }: { role: Role; onLogin: () => void }) {
         </p>
         <form onSubmit={submit}>
           {register && (
-            <label>
-              Nombre completo
-              <input
-                name="full_name"
-                autoComplete="name"
-                required
-                maxLength={100}
-              />
-            </label>
+            <>
+              <label>
+                Nombre
+                <input
+                  name="first_name"
+                  autoComplete="given-name"
+                  required
+                  maxLength={50}
+                />
+              </label>
+              <label>
+                Apellidos
+                <input
+                  name="last_name"
+                  autoComplete="family-name"
+                  required
+                  maxLength={50}
+                />
+              </label>
+            </>
           )}
           <label>
             Correo electrónico

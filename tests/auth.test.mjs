@@ -88,6 +88,69 @@ test("JSON inválido devuelve 400, sin error interno", async () => {
   const result = await call("login", "{");
   assert.equal(result.status, 400);
 });
+test("el inicio de sesión no queda bloqueado por el contador local", async (t) => {
+  const original = globalThis.fetch;
+  t.after(() => (globalThis.fetch = original));
+  globalThis.fetch = async (url) =>
+    new Response(
+      JSON.stringify(
+        url.includes("/token?")
+          ? {
+              access_token: "temporary.jwt.token",
+              expires_in: 3600,
+              user: { id: "test-id" },
+            }
+          : [{ role: "cliente" }],
+      ),
+      { status: 200 },
+    );
+  for (let i = 0; i < 25; i++) {
+    const result = await call("login", {
+      email: "person@example.com",
+      password: "test",
+      role: "cliente",
+    });
+    assert.equal(result.status, 200);
+  }
+});
+test("los límites temporales indican iniciar sesión sin esperar", async (t) => {
+  const original = globalThis.fetch;
+  t.after(() => (globalThis.fetch = original));
+  globalThis.fetch = async () =>
+    new Response(
+      JSON.stringify({ code: "over_request_rate_limit" }),
+      { status: 429 },
+    );
+  const result = await call("login", {
+    email: "person@example.com",
+    password: "test",
+    role: "cliente",
+  });
+  assert.equal(result.status, 429);
+  assert.match(result.result.error, /Intenta iniciar sesión/);
+});
+test("varios registros consecutivos no usan un bloqueo local", async (t) => {
+  const original = globalThis.fetch;
+  t.after(() => (globalThis.fetch = original));
+  globalThis.fetch = async () =>
+    new Response(
+      JSON.stringify({
+        access_token: "temporary.jwt.token",
+        expires_in: 3600,
+        user: { id: "test-id" },
+      }),
+      { status: 200 },
+    );
+  for (let i = 0; i < 25; i++) {
+    const result = await call("register", {
+      first_name: "Cliente",
+      last_name: "Prueba",
+      email: `cliente${i}@example.com`,
+      password: "StrongExample123",
+    });
+    assert.equal(result.status, 200);
+  }
+});
 test("el rol del formulario no concede privilegios al cliente", async (t) => {
   const original = globalThis.fetch;
   t.after(() => (globalThis.fetch = original));
