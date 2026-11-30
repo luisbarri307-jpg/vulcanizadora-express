@@ -1,0 +1,351 @@
+:is(.access-page, .portal, .app-shell) {
+  --interior-surface: linear-gradient(155deg, #ffffff12, #ffffff02 56%);
+  --interior-edge: #ffffff24;
+  --interior-shadow: inset 0 1px #ffffff1c, 0 12px 28px #0004;
+}
+
+.access-page .access-form,
+.portal :is(.portal-block, .stats article, .vehicle-grid article),
+.app-shell
+  :is(.panel:not(.workshop-calendar), .vehicle-item, .order-card, .quote-card) {
+  background-image: var(--interior-surface);
+  border-color: var(--interior-edge);
+  border-radius: 18px;
+  box-shadow: var(--interior-shadow);
+}
+
+.portal :is(.detail-card, .thread, .portal-disclosure, .service-row),
+.app-shell :is(.schedule-slot, .operation-event) {
+  background-image: linear-gradient(150deg, #ffffff09, #ffffff01);
+  box-shadow: inset 0 1px #ffffff0e;
+}
+
+.portal .portal-nav button:not(.selected):hover {
+  background: linear-gradient(145deg, #ffffff16, #ffffff05);
+  box-shadow: inset 0 1px #ffffff17;
+}
+
+:is(.access-page, .portal, .app-shell)
+  :is(
+    button.primary,
+    button.outline,
+    button.secondary,
+    .google-access,
+    .glass-control
+  ):not(:disabled) {
+  box-shadow:
+    inset 0 1px #ffffff4a,
+    inset 0 -1px #ffffff13,
+    0 5px 15px #0005;
+}
+
+:is(.access-page, .portal, .app-shell)
+  :is(
+    button.primary,
+    button.outline,
+    button.secondary,
+    .google-access,
+    .glass-control
+  ):not(:disabled):active {
+  box-shadow:
+    inset 0 2px 5px #0005,
+    0 2px 5px #0004;
+}
+
+:is(.access-page, .portal, .app-shell)
+  :is(button, a, summary, input, textarea, select):focus-visible {
+  outline: 2px solid #ffb68c;
+  outline-offset: 3px;
+}
+
+.booking-layout :is(button, select):focus-visible {
+  outline-color: #fff;
+}
+
+.portal .record-form label small,
+.app-shell dialog label small {
+  display: block;
+  color: #ccc4cc;
+  font-size: 0.82rem;
+  font-weight: 400;
+}
+
+/* The workspace uses progressively lighter surfaces for navigation, records and controls. */
+:is(.portal[data-role], .app-shell[data-operation="live"]) {
+  --workspace-canvas: #101013;
+  --workspace-rail: #17171b;
+  --workspace-surface: #1c1c21;
+  --workspace-raised: #26262d;
+  --workspace-line: #f3eef21d;
+  --workspace-ink: #f8f5f1;
+  --workspace-muted: #c2bfc5;
+  --workspace-accent: #ff9c66;
+  color: var(--workspace-ink);
+}
+
+.portal[data-role],
+.app-shell[data-operation="live"] .main-shell {
+  background: var(--workspace-canvas);
+}
+
+.portal[data-role] .portal-nav,
+.app-shell[data-operation="live"] .sidebar {
+  background: var(--workspace-rail);
+  border-color: var(--workspace-line);
+}
+
+.portal[data-role] .portal-nav {
+  padding: 1.35rem 0.8rem;
+  gap: 0.3rem;
+}
+
+.portal[data-role] .portal-nav button:last-child {
+  margin-top: 0.9rem;
+}
+
+.portal[data-role] .portal-nav :is(button, .portal-operation-link) {
+  min-width: 0;
+  padding: 0.65rem 0.7rem;
+}
+
+.portal[data-role] .portal-nav :is(button, a) {
+  color: var(--workspace-muted);
+}
+
+.portal[data-role] .portal-nav .selected:not(.portal-profile),
+.app-shell[data-operation="live"] .sidebar nav a.active {
+  background: var(--workspace-raised);
+  border-color: transparent;
+  box-shadow: inset 2px 0 var(--workspace-accent);
+  color: var(--workspace-ink);
+}
+
+.portal[data-role] .portal-nav .selected svg,
+.app-shell[data-operation="live"] .sidebar nav a.active svg {
+  color: var(--workspace-accent);
+}
+
+.app-shell[data-operation="live"] .sidebar nav a.active::after {
+  display: none;
+}
+
+.portal .portal-content {
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+  padding: clamp(1rem, 3vw, 2.6rem);
+}
+
+.portal[data-role] .portal-heading {
+  min-height: 0;
+  align-items: center;
+  padding: 0 0 1rem;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--workspace-line);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.portal[data-role] .portal-heading h1 {
+  font-size: clamp(1.85rem, 4vw, 3.35rem);
+  line-height: 1.02;
+  margin-top: 0.35rem;
+}
+
+.portal .portal-heading .portal-intro {
+  max-width: 54ch;
+  color: var(--workspace-muted);
+  text-shadow: none;
+  margin-top: 0.45rem;
+}
+
+.portal .workspace-refresh {
+  flex: 0 0 auto;
+}
+.portal .portal-block {
+  margin-top: clamp(0.9rem, 2vw, 1.5rem);
+}
+
+.portal :is(.portal-block, .vehicle-grid article),
+.app-shell[data-operation="live"]
+  :is(.panel:not(.workshop-calendar), .vehicle-select, .quote-card) {
+  background: var(--workspace-surface);
+  border-color: var(--workspace-line);
+  box-shadow: inset 0 1px #ffffff0e;
+}
+
+.portal :is(.detail-card, .portal-disclosure),
+.app-shell[data-operation="live"] .vehicle-select.selected {
+  background: var(--workspace-raised);
+}
+
+.portal .request-list article {
+  border-color: var(--workspace-line);
+}
+.portal .request-list article:hover {
+  background: #ffffff04;
+}
+
+.portal .garage-summary {
+  grid-template-columns: minmax(0, 1.6fr) minmax(220px, 1fr);
+  margin-top: clamp(0.9rem, 2vw, 1.5rem);
+}
+
+.portal
+  .garage-summary
+  :is(.garage-hero, .garage-progress, .garage-actions > *) {
+  background: var(--workspace-surface);
+  border-color: var(--workspace-line);
+  border-radius: 18px;
+  box-shadow: inset 0 1px #ffffff14;
+}
+
+.portal .garage-hero {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+}
+.portal .garage-media {
+  aspect-ratio: 5 / 4;
+}
+.portal .garage-progress {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.portal .garage-actions {
+  grid-column: 1 / -1;
+}
+.portal .garage-actions > :is(a, button) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.65rem;
+  min-height: 54px;
+  padding: 0.6rem 0.8rem;
+  text-align: left;
+}
+.portal .garage-actions svg {
+  flex-shrink: 0;
+}
+.portal .garage-actions > .garage-primary {
+  background: #ffd0af;
+  color: #231609;
+  border-color: #ffdbbf;
+}
+.portal .garage-actions > .garage-primary svg {
+  color: inherit;
+}
+.portal .garage-actions > :is(a, button):not(.garage-primary):hover {
+  background: var(--workspace-raised);
+}
+
+.portal .workspace-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  border-block: 1px solid var(--workspace-line);
+  margin: 0;
+}
+.portal .workspace-metrics article {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  gap: 0.25rem;
+  min-width: 0;
+  padding: clamp(0.65rem, 2vw, 1.15rem);
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  overflow-wrap: anywhere;
+}
+.portal .workspace-metrics article + article {
+  border-left: 1px solid var(--workspace-line);
+}
+.portal .workspace-metrics strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.app-shell[data-operation="live"] .topbar {
+  background: var(--workspace-rail);
+  border-color: var(--workspace-line);
+}
+.app-shell[data-operation="live"]:not([data-section="inicio"]) .page-heading {
+  align-items: center;
+  min-height: 0;
+  padding: clamp(1rem, 2.2vw, 1.6rem);
+  background: var(--workspace-surface);
+  border-color: var(--workspace-line);
+  box-shadow: inset 0 1px #ffffff12;
+}
+.app-shell[data-operation="live"]:not([data-section="inicio"])
+  .page-heading
+  h1 {
+  font-size: clamp(2rem, 5vw, 3.55rem);
+  line-height: 1.03;
+}
+.app-shell[data-operation="live"] .page-heading .primary:not(:disabled) {
+  background: #ffd0af;
+  border-color: #ffdbbf;
+  color: #28190f;
+}
+.app-shell[data-operation="live"][data-section="agenda"]
+  .page-heading
+  .primary:not(:disabled) {
+  background: #f6f6f6;
+  border-color: #f6f6f6;
+  color: #151515;
+}
+
+.access-page[data-role] .access-form {
+  border-radius: 20px;
+  background: #1d1c22;
+  box-shadow:
+    inset 0 1px #ffffff18,
+    0 16px 40px #0005;
+}
+.access-page[data-role] .access-form input {
+  min-height: 46px;
+  border-radius: 10px;
+}
+
+@media (min-width: 701px) {
+  .portal .portal-nav {
+    position: sticky;
+    top: 100px;
+    max-height: calc(100dvh - 100px);
+    overflow-y: auto;
+  }
+}
+@media (max-width: 1040px) {
+  .portal .garage-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .portal[data-role] .portal-heading,
+  .app-shell[data-operation="live"]:not([data-section="inicio"]) .page-heading {
+    align-items: flex-start;
+  }
+  .portal[data-role] .portal-heading {
+    flex-wrap: wrap;
+  }
+  .portal .garage-hero {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "media" "identity";
+  }
+  .portal .garage-media {
+    aspect-ratio: 16 / 9;
+  }
+  .portal .garage-actions > :is(a, button) {
+    min-height: 56px;
+    font-size: 0.93rem;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :is(.portal, .access-page, .app-shell)
+    :is(.glass-control, .page-heading .primary, .top-tools .secondary) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

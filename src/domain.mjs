@@ -15,11 +15,22 @@ export const today = () =>
     month: "2-digit",
     day: "2-digit",
   }).format(new Date());
+export const agendaKinds = [
+  "Día ocupado",
+  "Entrega",
+  "Fecha de corte",
+  "Junta",
+  "Otro",
+];
+
+/** @typedef {{id:string, kind:string, date:string, time:string, title:string, notes:string}} AgendaEvent */
+/** @typedef {{id:string, name:string, sku:string, stock:number, min:number, catalogKey?:string}} InventoryItem */
 export function seed() {
   const date = today();
   return {
     version: 1,
     assistantDraft: "",
+    agendaEvents: /** @type {AgendaEvent[]} */ ([]),
     vehicles: [
       {
         id: "v1",
@@ -120,7 +131,7 @@ export function seed() {
         status: "Confirmada",
       },
     ],
-    inventory: [
+    inventory: /** @type {InventoryItem[]} */ ([
       { id: "p1", name: "Filtro de aceite", sku: "FIL-001", stock: 8, min: 3 },
       { id: "p2", name: "Juego de balatas", sku: "FRE-002", stock: 2, min: 4 },
       {
@@ -131,7 +142,7 @@ export function seed() {
         min: 6,
       },
       { id: "p4", name: "Filtro de aire", sku: "FIL-004", stock: 3, min: 3 },
-    ],
+    ]),
     ledger: [
       {
         id: "m1",
@@ -185,7 +196,7 @@ export function totals(ledger) {
     .reduce((s, x) => s + x.cents, 0);
   return { income, expense, balance: income - expense };
 }
-export function reserve(existing, slot) {
+export function reserve(existing, slot, agendaEvents = []) {
   if (
     !slot.vehicle ||
     !slot.date ||
@@ -199,6 +210,12 @@ export function reserve(existing, slot) {
   if (!["Bahía 01", "Bahía 02"].includes(slot.resource))
     throw Error("Selecciona una bahía disponible.");
   if (slot.date < today()) throw Error("Elige hoy o una fecha futura.");
+  if (
+    agendaEvents.some(
+      (event) => event.kind === "Día ocupado" && event.date === slot.date,
+    )
+  )
+    throw Error("El día está marcado como ocupado. Elige otra fecha.");
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(slot.time))
     throw Error("El horario no es válido.");
   const minutes = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));

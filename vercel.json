@@ -1,1 +1,43 @@
-{"$schema":"https://openapi.vercel.sh/vercel.json","framework":"vite","buildCommand":"npm run build","outputDirectory":"dist","functions":{"api/*.js":{"maxDuration":30}}}
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "crons": [{ "path": "/api/service-email", "schedule": "25 16 * * *" }],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+        },
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "Referrer-Policy", "value": "no-referrer" }
+      ]
+    }
+  ],
+  "functions": {
+    "api/service-email-delivery.js": {
+      "maxDuration": 60,
+      "experimentalTriggers": [
+        { "type": "queue/v2beta", "topic": "workshop-service-email" }
+      ]
+    },
+    "api/photo-review.js": {
+      "maxDuration": 60,
+      "includeFiles": "node_modules/@tensorflow/tfjs-backend-wasm/dist/*.wasm",
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "workshop-photo-review"
+        }
+      ]
+    },
+    "api/*.js": {
+      "maxDuration": 60,
+      "includeFiles": "node_modules/@tensorflow/tfjs-backend-wasm/dist/*.wasm"
+    }
+  }
+}

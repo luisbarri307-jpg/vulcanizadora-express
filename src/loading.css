@@ -1,0 +1,30 @@
+.loading-skeleton {
+  display: grid;
+  gap: 14px;
+  width: min(100%, 740px);
+  min-height: 116px;
+  align-content: center;
+  padding: 16px 0;
+}
+.loading-skeleton i {
+  height: 14px;
+  border-radius: 6px;
+  background: #ffffff19;
+  animation: skeleton-pulse 1.6s ease-in-out infinite alternate;
+}
+.loading-skeleton i:nth-child(2n) {
+  width: 78%;
+}
+.loading-skeleton i:nth-child(3n) {
+  width: 55%;
+}
+@keyframes skeleton-pulse {
+  to {
+    opacity: 0.48;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loading-skeleton i {
+    animation: none;
+  }
+}

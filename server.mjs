@@ -3,6 +3,7 @@ import {readFile,stat} from "node:fs/promises";
 import {resolve,extname,sep} from "node:path";
 import {fileURLToPath} from "node:url";
 import {handler} from "./lib/workshop.mjs";
+import {asistenteHandler} from "./lib/gemini-assistant.mjs";
 const root=fileURLToPath(new URL(".",import.meta.url));
 const port=Number(process.env.PORT||5190);
 const origin=process.env.APP_ORIGIN||"http://127.0.0.1:"+port;
@@ -28,6 +29,10 @@ http
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("X-Frame-Options", "DENY");
     const path = new URL(req.url, origin).pathname;
+    if (path === "/api/asistente") {
+      await asistenteHandler(req, res);
+      return;
+    }
     if (path.startsWith("/api/")) {
       await handler(req,res);
       return;

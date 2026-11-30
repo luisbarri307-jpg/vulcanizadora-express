@@ -1,0 +1,39 @@
+.service-customer {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-bottom: 14px;
+}
+.service-customer-photo {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: clamp(55px, 10vw, 72px);
+  aspect-ratio: 1;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid #ffcc9560;
+  background: linear-gradient(150deg, #ffffff23, transparent 70%), #473126;
+  color: #ffd5ac;
+  font-size: 21px;
+  font-weight: 700;
+}
+.service-customer-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.service-customer strong {
+  display: block;
+  color: #fff5ed;
+  font-size: clamp(1rem, 2vw, 1.2rem);
+  overflow-wrap: anywhere;
+}
+.service-customer small {
+  color: #ffd5ac;
+  font-size: 0.77rem;
+}
+.portal .request-list > .service-row + .service-row {
+  margin-top: 9px;
+}

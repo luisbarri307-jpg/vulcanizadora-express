@@ -1,14 +1,51 @@
+import type { vehiclePreview } from "./vehicle-preview.mjs";
+import { buildVehicle } from "./build-vehicle";
 import { useEffect, useRef, useState } from "react";
 import "./inspection.css";
 import { RotateCcw, Move3D } from "lucide-react";
+import { repairZones } from "./vehicle-catalog.mjs";
 
-export default function CarStage() {
+type Zone = keyof typeof repairZones;
+type View = "exterior" | "interior" | "inferior";
+// Coordinates are fractions of the normalized vehicle bounds, with the front at +Z.
+const zoneBounds: Record<
+  Zone,
+  [number, number, number, number, number, number]
+> = {
+  general: [2, 2, 2, 3, 3, 3],
+  motor: [0.12, 0.25, 0.63, 0.88, 1.02, 0.94],
+  frente: [-0.02, -0.02, 0.79, 1.02, 1.02, 1.02],
+  trasera: [-0.02, -0.02, -0.02, 1.02, 1.02, 0.24],
+  ruedas_delanteras: [-0.02, -0.02, 0.66, 1.02, 0.49, 0.9],
+  ruedas_traseras: [-0.02, -0.02, 0.1, 1.02, 0.49, 0.34],
+  interior: [0.16, 0.24, 0.28, 0.84, 1.02, 0.67],
+  inferior: [-0.02, -0.02, -0.02, 1.02, 0.24, 1.02],
+};
+
+export default function CarStage({
+  specific = false,
+  preview,
+  zone = "general",
+}: {
+  specific?: boolean;
+  preview?: ReturnType<typeof vehiclePreview>;
+  zone?: Zone;
+}) {
+  const specs = preview && "specs" in preview ? preview.specs : undefined;
+  const version = preview && "version" in preview ? preview.version : 0;
+  const interactive = !specific && !specs;
   const host = useRef<HTMLDivElement>(null);
   const reset = useRef<() => void>(() => {});
   const inspect = useRef<(view: "exterior" | "interior" | "inferior") => void>(
     () => {},
   );
   const doors = useRef<(open: boolean) => void>(() => {});
+  const showZone = useRef<(next: Zone) => void>(() => {});
+  const latestZone = useRef(zone);
+  useEffect(() => {
+    latestZone.current = zone;
+    showZone.current(zone);
+  }, [zone]);
   const [doorsOpen, setDoorsOpen] = useState(false);
   const [view, setView] = useState<"exterior" | "interior" | "inferior">(
     "exterior",
@@ -22,16 +59,16 @@ export default function CarStage() {
     async function init() {
       const [
         T,
-        { GLTFLoader },
+        loaderModule,
         { OrbitControls },
         { RoomEnvironment },
-        { MeshoptDecoder },
+        meshoptModule,
       ] = await Promise.all([
         import("three"),
-        import("three/addons/loaders/GLTFLoader.js"),
+        specs ? null : import("three/addons/loaders/GLTFLoader.js"),
         import("three/addons/controls/OrbitControls.js"),
         import("three/addons/environments/RoomEnvironment.js"),
-        import("three/addons/libs/meshopt_decoder.module.js"),
+        specs ? null : import("three/addons/libs/meshopt_decoder.module.js"),
       ]);
       if (disposed || !host.current) return;
       const el = host.current;
@@ -50,7 +87,7 @@ export default function CarStage() {
       el.append(renderer.domElement);
       renderer.domElement.setAttribute(
         "aria-label",
-        "Vehículo 3D ilustrativo. Arrastra para girar o usa las flechas del teclado.",
+        "Vehículo 3D. Arrastra para girar o usa las flechas del teclado.",
       );
       renderer.domElement.tabIndex = 0;
       const camera = new T.PerspectiveCamera(35, 1, 0.1, 100);
@@ -214,20 +251,31 @@ export default function CarStage() {
         renderer.domElement.remove();
       };
       resize();
-      const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-      const response = await fetch("/models/deportivo-interactivo.glb", {
-        signal: abort.signal,
-      });
-      if (!response.ok) throw new Error("Modelo no disponible");
-      const buffer = await response.arrayBuffer();
-      if (disposed) return;
-      setStatus("Preparando el vehículo…");
-      const gltf = await loader.parseAsync(buffer, "/models/");
+      let car;
+      if (specs) {
+        car = buildVehicle(T, specs, version);
+      } else {
+        if (!loaderModule || !meshoptModule)
+          throw new Error("Cargador de modelos no disponible");
+        const loader = new loaderModule.GLTFLoader().setMeshoptDecoder(
+          meshoptModule.MeshoptDecoder,
+        );
+        const asset = specific
+          ? "challenger-optimized.glb"
+          : "deportivo-interactivo.glb";
+        const response = await fetch("/models/" + asset, {
+          signal: abort.signal,
+        });
+        if (!response.ok) throw new Error("Modelo no disponible");
+        const buffer = await response.arrayBuffer();
+        if (disposed) return;
+        setStatus("Preparando el vehículo…");
+        car = (await loader.parseAsync(buffer, "/models/")).scene;
+      }
       if (disposed) {
-        release(gltf.scene);
+        release(car);
         return;
       }
-      const car = gltf.scene;
       const box = new T.Box3().setFromObject(car);
       const size = box.getSize(new T.Vector3());
       const scale = 4.5 / Math.max(size.x, size.z);
@@ -266,22 +314,106 @@ export default function CarStage() {
       scene.add(car);
       const left = car.getObjectByName("BodyDoorLColor1");
       const right = car.getObjectByName("BodyDoorRColor1");
-      if (!left || !right) throw new Error("Faltan las puertas del modelo");
-      const leftClosed = left.quaternion.clone(),
-        rightClosed = right.quaternion.clone();
-      doors.current = (open) => {
-        left.quaternion.copy(leftClosed);
-        right.quaternion.copy(rightClosed);
-        if (open) {
-          left.rotateZ(-1.05);
-          right.rotateZ(1.05);
-        }
-        render();
-      };
+      if (!specific && left && right) {
+        const leftClosed = left.quaternion.clone();
+        const rightClosed = right.quaternion.clone();
+        doors.current = (open) => {
+          left.quaternion.copy(leftClosed);
+          right.quaternion.copy(rightClosed);
+          if (open) {
+            left.rotateZ(-1.05);
+            right.rotateZ(1.05);
+          }
+          render();
+        };
+      }
       const cabinLight = new T.PointLight(0xffeedc, 1.5, 3);
       cabinLight.position.set(0, 0.95, 0);
       scene.add(cabinLight);
       scene.add(new T.HemisphereLight(0xffffff, 0xb6b9cd, 1.4));
+      car.updateMatrixWorld(true);
+      box.setFromObject(car);
+      const extent = box.getSize(new T.Vector3());
+      const zoneMin = { value: new T.Vector3() };
+      const zoneMax = { value: new T.Vector3() };
+      const wheelZone = { value: 0 };
+      const highlight = { value: new T.Color("#13e8ff") };
+      const carMin = { value: box.min.clone() };
+      const carExtent = { value: extent };
+      const patched = new Set<InstanceType<typeof T.Material>>();
+
+      // Tint the existing surface so the zone follows the model and stays depth-tested.
+      car.traverse((object) => {
+        if (!(object instanceof T.Mesh)) return;
+        const materials: InstanceType<typeof T.Material>[] = Array.isArray(
+          object.material,
+        )
+          ? object.material
+          : [object.material];
+        for (const material of materials) {
+          if (patched.has(material)) continue;
+          patched.add(material);
+          material.onBeforeCompile = (shader) => {
+            Object.assign(shader.uniforms, {
+              zoneMin,
+              zoneMax,
+              wheelZone,
+              highlight,
+              carMin,
+              carExtent,
+            });
+            shader.vertexShader = shader.vertexShader
+              .replace(
+                "#include <common>",
+                "#include <common>\nvarying vec3 surfacePosition;",
+              )
+              .replace(
+                "#include <project_vertex>",
+                "#include <project_vertex>\nsurfacePosition = (modelMatrix * vec4(transformed, 1.0)).xyz;",
+              );
+            shader.fragmentShader = shader.fragmentShader
+              .replace(
+                "#include <common>",
+                `#include <common>
+              varying vec3 surfacePosition;
+              uniform vec3 zoneMin, zoneMax, highlight, carMin, carExtent;
+              uniform float wheelZone;`,
+              )
+              .replace(
+                "#include <opaque_fragment>",
+                `vec3 p = (surfacePosition - carMin) / carExtent;
+              vec3 margin = min(p - zoneMin, zoneMax - p);
+              float edge = min(min(margin.x, margin.y), margin.z);
+              float mask = smoothstep(0.0, 0.012, edge);
+              if (wheelZone > 0.5) mask *= smoothstep(0.19, 0.27, abs(p.x - 0.5));
+              outgoingLight = mix(outgoingLight, highlight * (0.85 + 0.18 * min(length(outgoingLight), 2.0)), mask * 0.92);
+              #include <opaque_fragment>`,
+              );
+          };
+          material.customProgramCacheKey = () => "taller-zone-v1";
+        }
+      });
+      showZone.current = (next) => {
+        const [x, y, z, maxX, maxY, maxZ] = zoneBounds[next];
+        zoneMin.value.set(x, y, z);
+        zoneMax.value.set(maxX, maxY, maxZ);
+        wheelZone.value =
+          next === "ruedas_delanteras" || next === "ruedas_traseras" ? 1 : 0;
+        const nextView: View =
+          next === "inferior"
+            ? "inferior"
+            : next === "interior" && interactive
+              ? "interior"
+              : "exterior";
+        setView(nextView);
+        inspect.current(nextView);
+        if (next === "trasera" || next === "ruedas_traseras") {
+          camera.position.z *= -1;
+          controls.update();
+        }
+        render();
+      };
+      showZone.current(latestZone.current);
       setStatus("");
       render();
     }
@@ -296,8 +428,9 @@ export default function CarStage() {
       disposed = true;
       abort.abort();
       cleanup();
+      showZone.current = () => {};
     };
-  }, [attempt]);
+  }, [attempt, specific, specs, version, interactive]);
   return (
     <div className="car-stage">
       <div className="stage-word" aria-hidden="true">
@@ -307,37 +440,41 @@ export default function CarStage() {
       <div
         className="inspection-toolbar"
         role="group"
-        aria-label="Vistas del deportivo"
+        aria-label="Vistas del vehículo"
       >
-        {(["exterior", "interior", "inferior"] as const).map((next) => (
+        {(["exterior", "interior", "inferior"] as const)
+          .filter((next) => interactive || next !== "interior")
+          .map((next) => (
+            <button
+              key={next}
+              type="button"
+              disabled={!!status}
+              aria-pressed={view === next}
+              onClick={() => {
+                setView(next);
+                inspect.current(next);
+              }}
+            >
+              {next === "exterior"
+                ? "Exterior"
+                : next === "interior"
+                  ? "Interior"
+                  : "Parte inferior"}
+            </button>
+          ))}
+        {interactive && (
           <button
-            key={next}
             type="button"
             disabled={!!status}
-            aria-pressed={view === next}
+            aria-pressed={doorsOpen}
             onClick={() => {
-              setView(next);
-              inspect.current(next);
+              setDoorsOpen(!doorsOpen);
+              doors.current(!doorsOpen);
             }}
           >
-            {next === "exterior"
-              ? "Exterior"
-              : next === "interior"
-                ? "Interior"
-                : "Parte inferior"}
+            {doorsOpen ? "Cerrar puertas" : "Abrir puertas"}
           </button>
-        ))}
-        <button
-          type="button"
-          disabled={!!status}
-          aria-pressed={doorsOpen}
-          onClick={() => {
-            setDoorsOpen(!doorsOpen);
-            doors.current(!doorsOpen);
-          }}
-        >
-          {doorsOpen ? "Cerrar puertas" : "Abrir puertas"}
-        </button>
+        )}
       </div>
       {status && (
         <div className="viewer-status" role="status">

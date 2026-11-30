@@ -13,7 +13,17 @@
   "dependencies": {
     "@fontsource/barlow": "5.2.8",
     "@fontsource/barlow-condensed": "5.2.8",
+    "@google/genai": "^3.6.1",
+    "@tensorflow-models/coco-ssd": "2.2.3",
+    "@tensorflow/tfjs-backend-cpu": "4.22.0",
+    "@tensorflow/tfjs-backend-wasm": "4.22.0",
+    "@tensorflow/tfjs-converter": "4.22.0",
+    "@tensorflow/tfjs-core": "4.22.0",
+    "@vercel/queue": "0.11.0",
+    "dotenv": "^18.0.10",
+    "jpeg-js": "0.4.4",
     "lucide-react": "1.31.0",
+    "nodemailer": "10.6.1",
     "react": "19.2.6",
     "react-dom": "19.2.6",
     "three": "0.183.2"
@@ -25,5 +35,13 @@
     "prettier": "^3.6.2",
     "typescript": "5.9.3",
     "vite": "8.0.13"
+  },
+  "overrides": {
+    "@vercel/queue": {
+      "minimatch": "11.0.1"
+    },
+    "@vercel/cli-config": {
+      "zod": "4.6.6"
+    }
   }
 }

@@ -1,4 +1,14 @@
-import React, { useState, useEffect, useRef, lazy, Suspense } from "react";
+import {
+  ServiceCustomer,
+  type ServiceCustomerProfile,
+} from "./service-customer";
+import React, { useState, useEffect, useMemo, useRef } from "react";
+import { LoadingSkeleton, useDebouncedSearch } from "./loading";
+import { inFlightRequests } from "./in-flight.mjs";
+import { WorkshopAssistant } from "./workshop-assistant";
+import { answerWorkshop } from "./workshop-answers.mjs";
+import { AgendaCalendar } from "./agenda-calendar";
+import { PlateField } from "./plate-field";
 import { createRoot } from "react-dom/client";
 import {
   LayoutDashboard,
@@ -15,14 +25,12 @@ import {
   Search,
   Menu,
   X,
-  ChevronLeft,
   ChevronRight,
   Check,
   Download,
   Settings2,
   Wrench,
   Sparkles,
-  Box,
   Wallet,
   CheckCircle2,
   AlertCircle,
@@ -43,13 +51,39 @@ import {
   advance,
   stages,
   stockChange,
+  agendaKinds,
 } from "./domain.mjs";
 import "./style.css";
-import { parseStoredData } from "./storage.mjs";
-const CarStage = lazy(() => import("./CarStage"));
-type State = ReturnType<typeof seed>;
-type Order = State["orders"][number];
+import "./operation-workspace.css";
+import "./interior-depth.css";
+import { parseStoredData, validateOperationFields } from "./storage.mjs";
+import { addEntryParents } from "./back-navigation.mjs";
+import { normalizePlate, validatePlate } from "./validation.mjs";
+import { inventoryCatalog } from "./inventory-catalog.mjs";
+type DemoState = ReturnType<typeof seed>;
+type Order = DemoState["orders"][number] & { sourceRequest?: string };
+type State = Omit<DemoState, "orders"> & {
+  orders: Order[];
+  settings?: { name: string; contact: string };
+};
+type Operations = {
+  data: State;
+  revision: number;
+  requests: {
+    id: string;
+    vehicle: string;
+    service: string;
+    description: string;
+    mechanic: string;
+    customer?: ServiceCustomerProfile;
+    has_photo: boolean;
+    created_at: string;
+  }[];
+  workers: { id: string; full_name: string }[];
+};
 const STORE = "taller-express-nuevo:demo:v1";
+const serviceLink = (id: string) =>
+  "/?" + new URLSearchParams({ servicio: id }) + "#mi-taller";
 const menu = [
   { id: "inicio", name: "Centro de control", icon: LayoutDashboard },
   { id: "vehiculos", name: "Vehículos", icon: CarFront },
@@ -60,9 +94,36 @@ const menu = [
   { id: "reportes", name: "Reportes y caja", icon: ChartNoAxesCombined },
   { id: "notificaciones", name: "Notificaciones", icon: Bell },
   { id: "asistente", name: "Asistente IA", icon: Sparkles },
-  { id: "visor", name: "Estudio 3D", icon: Box },
   { id: "ajustes", name: "Configuración", icon: Settings2 },
 ];
+const operationsMenu = [
+  menu[0],
+  { id: "solicitudes", name: "Solicitudes", icon: FileCheck2 },
+  ...[
+    "ordenes",
+    "agenda",
+    "cotizaciones",
+    "vehiculos",
+    "inventario",
+    "reportes",
+    "notificaciones",
+    "ajustes",
+  ].map((id) => menu.find((entry) => entry.id === id)!),
+  { id: "empezar", name: "Cómo empezar", icon: CheckCircle2 },
+];
+const operationDescriptions: Record<string, string> = {
+  solicitudes:
+    "Revisa lo que enviaron los clientes y convierte cada solicitud en una orden.",
+  ordenes: "Consulta el estado de cada trabajo y quién lo tiene asignado.",
+  agenda: "Selecciona un día para revisar citas, entregas y pendientes.",
+  cotizaciones: "Prepara presupuestos y registra su autorización.",
+  vehiculos: "Busca por modelo o placa y abre el historial de cada auto.",
+  inventario: "Registra insumos y revisa qué necesitas reponer.",
+  reportes: "Consulta los cobros y gastos registrados por mes.",
+  notificaciones: "Revisa los cambios que requieren tu atención.",
+  ajustes: "Edita el nombre y el correo de contacto del taller.",
+  empezar: "Sigue los primeros pasos para organizar el trabajo del taller.",
+};
 function readData(): { data: State; error: string } {
   try {
     const raw = localStorage.getItem(STORE);
@@ -77,12 +138,86 @@ function readData(): { data: State; error: string } {
     };
   }
 }
-function App() {
-  const [initial] = useState(readData);
+const pendingOperations = inFlightRequests();
+function operationRequest(input?: {
+  revision: number;
+  data: State;
+}): Promise<Operations> {
+  if (!input)
+    return pendingOperations.get("operations", () => fetchOperations());
+  return fetchOperations(input).finally(() => pendingOperations.clear());
+}
+async function fetchOperations(input?: {
+  revision: number;
+  data: State;
+}): Promise<Operations> {
+  const response = await fetch(
+    "/api/operations",
+    input
+      ? {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(input),
+        }
+      : {},
+  );
+  const payload = await response.json();
+  if (!response.ok)
+    throw new Error(
+      response.status === 401
+        ? "Inicia sesión como administrador para abrir el centro de operación."
+        : payload.error || "No se pudo conectar con el centro de operación.",
+    );
+  return payload;
+}
+
+function OperationsEntry() {
+  const [remote, setRemote] = useState<Operations | null>(null);
+  const [error, setError] = useState("");
+  async function load() {
+    setError("");
+    try {
+      setRemote(await operationRequest());
+    } catch (failure) {
+      setError((failure as Error).message);
+    }
+  }
+  useEffect(() => {
+    load();
+  }, []);
+  return remote ? (
+    <App operation={remote} />
+  ) : (
+    <main className="operation-entry panel">
+      <h1>Centro de operación</h1>
+      {error ? (
+        <>
+          <p role="alert">{error}</p>
+          <button className="secondary" onClick={load}>
+            Reintentar
+          </button>
+          <a className="text-link" href="/#acceso/administrador">
+            Acceso de administrador <ArrowUpRight size={16} />
+          </a>
+        </>
+      ) : (
+        <LoadingSkeleton label="Cargando el centro de operación" rows={5} />
+      )}
+    </main>
+  );
+}
+
+function App({ operation }: { operation?: Operations }) {
+  const live = Boolean(operation);
+  const navigation = live ? operationsMenu : menu;
+  const [remote, setRemote] = useState(operation);
+  const [initial] = useState(() =>
+    operation ? { data: operation.data, error: "" } : readData(),
+  );
   const [data, setData] = useState<State>(initial.data);
   const [storageError, setStorageError] = useState(initial.error);
   const [page, setPage] = useState(() =>
-    menu.some((x) => x.id === location.hash.slice(1))
+    navigation.some((x) => x.id === location.hash.slice(1))
       ? location.hash.slice(1)
       : "inicio",
   );
@@ -93,13 +228,31 @@ function App() {
   const closeMenu = useRef<HTMLButtonElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState("");
+  const [quoteOrder, setQuoteOrder] = useState("");
+  const debouncedQuery = useDebouncedSearch(query).toLocaleLowerCase("es");
   const [modal, setModal] = useState("");
+  const [assistantOpen, setAssistantOpen] = useState(
+    () => live && location.hash === "#asistente",
+  );
+  const [orderNotes, setOrderNotes] = useState("");
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
   const [vehicleId, setVehicleId] = useState("v1");
   const [day, setDay] = useState(today());
+  const [dayMenu, setDayMenu] = useState(false);
+  const [bookingTime, setBookingTime] = useState("09:00");
+  const [bookingBay, setBookingBay] = useState("Bahía 01");
+  const [editingEvent, setEditingEvent] =
+    useState<State["agendaEvents"][number]>();
+  const [eventKind, setEventKind] = useState(agendaKinds[0]);
+  const [product, setProduct] = useState<(typeof inventoryCatalog)[number]>();
   const [month, setMonth] = useState(today().slice(0, 7));
   const [orderFilter, setOrderFilter] = useState("Todas");
+  const [saving, setSaving] = useState(false);
+  const busy = useRef(false);
+  const reading = useRef(false);
+  const writeVersion = useRef(0);
+  const [orderVehicle, setOrderVehicle] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const media = matchMedia("(max-width: 1000px)");
@@ -127,15 +280,20 @@ function App() {
   useEffect(() => {
     const fn = () => {
       const route = location.hash.slice(1);
-      setPage(menu.some((x) => x.id === route) ? route : "inicio");
+      if (live && route === "asistente") {
+        setAssistantOpen(true);
+        history.replaceState(history.state, "", "#inicio");
+      }
+      setPage(navigation.some((x) => x.id === route) ? route : "inicio");
       setQuery("");
       setMobile(false);
     };
+    if (live && location.hash === "#asistente") fn();
     addEventListener("hashchange", fn);
     return () => removeEventListener("hashchange", fn);
-  }, []);
+  }, [navigation, live]);
   useEffect(() => {
-    if (initial.error) return;
+    if (live || initial.error) return;
     try {
       localStorage.setItem(STORE, JSON.stringify(data));
       setStorageError("");
@@ -144,7 +302,7 @@ function App() {
         "No fue posible guardar en este navegador. Exporta una copia antes de cerrar.",
       );
     }
-  }, [data, initial.error]);
+  }, [data, initial.error, live]);
   useEffect(() => {
     if (modal) dialog.current?.showModal();
     else dialog.current?.close();
@@ -160,28 +318,160 @@ function App() {
     setQuery("");
     setMobile(false);
   };
-  const open = (kind: string) => {
+  const open = (kind: string, preferredVehicle = "") => {
     setError("");
+    setOrderVehicle(preferredVehicle);
+    setProduct(undefined);
+    setOrderNotes("");
     setModal(kind);
   };
-  const vehicle = (id: string) => data.vehicles.find((v) => v.id === id);
+  const openEvent = (event?: State["agendaEvents"][number]) => {
+    setEditingEvent(event);
+    setEventKind(event?.kind ?? agendaKinds[0]);
+    open("evento");
+  };
+  function openBooking(time = "09:00", bay = "Bahía 01") {
+    setBookingTime(time);
+    setBookingBay(bay);
+    open("cita");
+  }
+  function openQuote(orderId = "") {
+    setQuoteOrder(orderId);
+    open("cotizacion");
+  }
+  const vehiclesById = useMemo(
+    () => new Map(data.vehicles.map((v) => [v.id, v])),
+    [data.vehicles],
+  );
+  const ordersById = useMemo(
+    () => new Map(data.orders.map((order) => [order.id, order])),
+    [data.orders],
+  );
+  const vehicle = (id: string) => vehiclesById.get(id);
+  const photosByVehicle = new Map<string, Operations["requests"]>();
+  const requestsByVehicle = new Map<string, Operations["requests"][number]>();
+  for (const request of remote?.requests ?? []) {
+    if (!requestsByVehicle.has(request.vehicle))
+      requestsByVehicle.set(request.vehicle, request);
+    if (!request.has_photo) continue;
+    const photos = photosByVehicle.get(request.vehicle) ?? [];
+    photos.push(request);
+    photosByVehicle.set(request.vehicle, photos);
+  }
+  const quoteableOrders = data.orders.filter(
+    (order) =>
+      ["Recepción", "Diagnóstico", "Cotización"].includes(order.stage) &&
+      !data.quotes.some(
+        (quote) => quote.order === order.id && quote.status !== "Rechazada",
+      ),
+  );
   const selected = vehicle(vehicleId) || data.vehicles[0];
   const active = data.orders.filter((o) => o.stage !== "Entregado");
   const pending = data.quotes.filter((q) => q.status === "Pendiente");
   const low = data.inventory.filter((p) => p.stock < p.min);
+  const agendaEvents = data.agendaEvents ?? [];
+  const dayEvents = agendaEvents.filter((event) => event.date === day);
+  const busyDay = dayEvents.some((event) => event.kind === "Día ocupado");
+  const nextEvents = agendaEvents
+    .filter((event) => event.date >= today())
+    .sort(
+      (a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time),
+    );
+  const currentDay = today();
+  const todayAppointments = data.appointments
+    .filter((slot) => slot.date === currentDay && slot.status === "Confirmada")
+    .sort((a, b) => a.time.localeCompare(b.time));
   const unread = data.notifications.filter((n) => !n.read).length;
+  const orderByRequest = new Map(
+    data.orders
+      .filter((order) => order.sourceRequest)
+      .map((order) => [order.sourceRequest, order]),
+  );
+  const awaitingOrder =
+    remote?.requests.filter((request) => !orderByRequest.has(request.id))
+      .length || 0;
   const periodLedger = data.ledger.filter((x) => x.date.startsWith(month));
   const balance = totals(periodLedger);
-  const commit = (fn: (s: State) => State, message: string) => {
+  async function saveChanges(next: State) {
+    parseStoredData(JSON.stringify(next));
+    validateOperationFields(next, data);
+    if (remote) {
+      writeVersion.current++;
+      const updated = await operationRequest({
+        revision: remote.revision,
+        data: next,
+      });
+      setRemote(updated);
+      setData(updated.data);
+    } else {
+      setData(next);
+    }
+  }
+  async function reloadOperations(quiet = false) {
+    if (busy.current || reading.current) return;
+    const version = writeVersion.current;
+    reading.current = true;
+    if (!quiet) setSaving(true);
     try {
-      setData(fn(data));
+      const updated = await operationRequest();
+      if (busy.current || writeVersion.current !== version) return;
+      setRemote(updated);
+      setData(updated.data);
+      if (!quiet) setStorageError("");
+    } catch (failure) {
+      if (!quiet) setStorageError((failure as Error).message);
+    } finally {
+      reading.current = false;
+      if (!quiet) setSaving(false);
+    }
+  }
+  useEffect(() => {
+    if (!live || modal) return;
+    const refreshVisible = () => {
+      if (document.visibilityState === "visible") reloadOperations(true);
+    };
+    if (assistantOpen || page === "agenda") refreshVisible();
+    const timer = window.setInterval(
+      refreshVisible,
+      assistantOpen || page === "agenda" ? 10000 : 30000,
+    );
+    document.addEventListener("visibilitychange", refreshVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshVisible);
+    };
+  }, [live, page, modal, assistantOpen]);
+  const commit = async (fn: (s: State) => State, message: string) => {
+    if (busy.current) return;
+    busy.current = true;
+    setSaving(true);
+    try {
+      await saveChanges(fn(data));
+      setStorageError("");
       setToast(message);
     } catch (e) {
-      setToast((e as Error).message);
+      setStorageError((e as Error).message);
+    } finally {
+      busy.current = false;
+      setSaving(false);
     }
   };
   const search = (text: string) =>
-    text.toLocaleLowerCase("es").includes(query.toLocaleLowerCase("es"));
+    text.toLocaleLowerCase("es").includes(debouncedQuery);
+  const visibleRequests =
+    remote?.requests.filter((r) => {
+      const car = vehicle(r.vehicle);
+      return search(
+        [
+          r.service,
+          r.description,
+          r.mechanic,
+          car?.name,
+          car?.plate,
+          car?.owner,
+        ].join(" "),
+      );
+    }) || [];
   const notify = (s: State, text: string) => [
     { id: crypto.randomUUID(), text, read: false },
     ...s.notifications,
@@ -193,23 +483,35 @@ function App() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `Taller_Express-demo-${today()}.json`;
+    a.download = `Taller_Express-${live ? "operacion" : "demo"}-${today()}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    setToast("Copia de la demostración exportada.");
+    setToast("Copia exportada.");
   }
-  function submit(e: React.FormEvent<HTMLFormElement>) {
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (busy.current) return;
+    busy.current = true;
+    setSaving(true);
+    setError("");
     const form = new FormData(e.currentTarget);
     const v = (key: string) => String(form.get(key) || "").trim();
+    const wholeNumber = (key: string, label: string) => {
+      const value = v(key);
+      if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)))
+        throw Error("Escribe un número entero válido para " + label + ".");
+      return Number(value);
+    };
     const id = crypto.randomUUID();
     try {
       const required: Record<string, string[]> = {
-        vehiculo: ["name", "owner", "plate", "color"],
+        vehiculo: ["name", "owner", "plate", "color", "km"],
         orden: ["vehicle", "service"],
         cita: ["vehicle", "date", "time", "resource", "service"],
         movimiento: ["date", "concept", "type", "amount"],
         cotizacion: ["order", "concept", "amount"],
+        refaccion: ["name", "sku", "stock", "min"],
+        evento: ["date", "title"],
       };
       if ((required[modal] || []).some((key) => !v(key)))
         throw Error("Completa los campos; no pueden contener solo espacios.");
@@ -220,9 +522,10 @@ function App() {
         throw Error("Selecciona un vehículo registrado.");
       let next = data;
       if (modal === "vehiculo") {
+        const plate = validatePlate(v("plate"));
         if (
           data.vehicles.some(
-            (x) => x.plate.toUpperCase() === v("plate").toUpperCase(),
+            (x) => normalizePlate(x.plate) === plate,
           )
         )
           throw Error("Esa placa ya está registrada.");
@@ -234,8 +537,8 @@ function App() {
               id,
               name: v("name"),
               owner: v("owner"),
-              plate: v("plate").toUpperCase(),
-              km: Number(v("km")),
+              plate,
+              km: wholeNumber("km", "el kilometraje"),
               color: v("color"),
             },
           ],
@@ -257,14 +560,64 @@ function App() {
           notifications: notify(data, `${order.id}: nueva orden recibida.`),
         };
       }
-      if (modal === "cita") {
-        const slot = reserve(data.appointments, {
-          vehicle: v("vehicle"),
+      if (modal === "refaccion") {
+        const sku = v("sku").toUpperCase();
+        if (data.inventory.some((p) => p.sku.toUpperCase() === sku))
+          throw Error("El SKU ya está registrado.");
+        next = {
+          ...data,
+          inventory: [
+            ...data.inventory,
+            {
+              id,
+              name: v("name"),
+              sku,
+              stock: wholeNumber("stock", "las existencias"),
+              min: wholeNumber("min", "la existencia mínima"),
+              catalogKey: product?.key,
+            },
+          ],
+        };
+      }
+      if (modal === "evento") {
+        const event = {
+          id: editingEvent?.id ?? id,
+          kind: eventKind,
           date: v("date"),
-          time: v("time"),
-          resource: v("resource"),
-          service: v("service"),
-        });
+          time: eventKind === "Día ocupado" ? "" : v("time"),
+          title: v("title"),
+          notes: v("notes"),
+        };
+        if (
+          event.kind === "Día ocupado" &&
+          agendaEvents.some(
+            (other) =>
+              other.id !== event.id &&
+              other.kind === event.kind &&
+              other.date === event.date,
+          )
+        )
+          throw Error("Ese día ya está marcado como ocupado.");
+        next = {
+          ...data,
+          agendaEvents: [
+            ...agendaEvents.filter((other) => other.id !== event.id),
+            event,
+          ],
+        };
+      }
+      if (modal === "cita") {
+        const slot = reserve(
+          data.appointments,
+          {
+            vehicle: v("vehicle"),
+            date: v("date"),
+            time: v("time"),
+            resource: v("resource"),
+            service: v("service"),
+          },
+          agendaEvents,
+        );
         next = { ...data, appointments: [...data.appointments, slot] };
       }
       if (modal === "movimiento")
@@ -311,12 +664,42 @@ function App() {
           ),
         };
       }
-      setData(next);
+      await saveChanges(next);
+      if (modal === "evento" || modal === "cita") setDay(v("date"));
       setModal("");
-      setToast("Guardado en esta demostración.");
+      setToast(
+        modal === "cita"
+          ? "Cita confirmada."
+          : live ? "Guardado en el taller." : "Guardado en esta demostración.",
+      );
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      busy.current = false;
+      setSaving(false);
     }
+  }
+  function importRequest(request: Operations["requests"][number]) {
+    commit((s) => {
+      if (s.orders.some((order) => order.sourceRequest === request.id))
+        throw Error("La solicitud ya tiene una orden.");
+      const id = `OT-${String(s.orders.length + 1).padStart(3, "0")}`;
+      const order = {
+        id,
+        vehicle: request.vehicle,
+        sourceRequest: request.id,
+        service: request.service,
+        stage: "Recepción",
+        mechanic: request.mechanic,
+        date: today(),
+        notes: request.description,
+      };
+      return {
+        ...s,
+        orders: [order, ...s.orders],
+        notifications: notify(s, id + ": orden creada desde una solicitud."),
+      };
+    }, "Orden creada a partir de la solicitud.");
   }
   function approve(id: string, status: string) {
     commit((s) => {
@@ -337,10 +720,10 @@ function App() {
             : s.orders,
         notifications: notify(
           s,
-          `${q.order}: cotización ${status.toLowerCase()} en la demo.`,
+          `${q.order}: cotización ${status.toLowerCase()}.`,
         ),
       };
-    }, `Cotización ${status.toLowerCase()} en la demo.`);
+    }, `Cotización ${status.toLowerCase()}.`);
   }
   const OrderRows = ({ orders }: { orders: Order[] }) => (
     <div className="order-list">
@@ -374,10 +757,14 @@ function App() {
       )}
     </div>
   );
-  const VehicleSelect = () => (
+  const vehicleSelect = (
     <label>
       Vehículo
-      <select name="vehicle" defaultValue={selected?.id} required>
+      <select
+        name="vehicle"
+        defaultValue={orderVehicle || selected?.id}
+        required
+      >
         {data.vehicles.map((v) => (
           <option value={v.id} key={v.id}>
             {v.name} · {v.plate}
@@ -386,9 +773,13 @@ function App() {
       </select>
     </label>
   );
-  const title = menu.find((x) => x.id === page)?.name || "Centro de control";
+  const title =
+    navigation.find((x) => x.id === page)?.name || "Centro de control";
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [page]);
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-operation={live ? "live" : undefined} data-section={page}>
       <a
         href="#contenido"
         className="skip"
@@ -420,7 +811,7 @@ function App() {
           </span>
         </a>
         <div className="workspace-label">
-          Gestión automotriz <span>Nuevo</span>
+          Gestión automotriz {live && <span>Admin</span>}
         </div>
         <button
           className="close-menu icon-button"
@@ -430,11 +821,21 @@ function App() {
         >
           <X />
         </button>
-        <nav aria-label="Navegación principal">
-          {menu.map((m, i) => (
+        <nav id="operations-navigation" aria-label="Navegación principal">
+          {navigation.map((m, i) => (
             <React.Fragment key={m.id}>
-              {i === 1 && <div className="nav-label">Operación</div>}
-              {i === 8 && <div className="nav-label">Herramientas</div>}
+              {i === 1 && (
+                <div className="nav-label">
+                  {live ? "Trabajo diario" : "Operación"}
+                </div>
+              )}
+              {live && m.id === "vehiculos" && (
+                <div className="nav-label">Recursos del taller</div>
+              )}
+              {(m.id === "asistente" ||
+                (live && m.id === "notificaciones")) && (
+                <div className="nav-label">Administración y ayuda</div>
+              )}
               <a
                 href={"#" + m.id}
                 className={page === m.id ? "active" : ""}
@@ -449,15 +850,35 @@ function App() {
                 {m.id === "notificaciones" && unread > 0 && (
                   <b className="nav-count">{unread}</b>
                 )}
+                {m.id === "solicitudes" && awaitingOrder > 0 && (
+                  <b
+                    className="nav-count"
+                    aria-label={awaitingOrder + " sin orden"}
+                  >
+                    {awaitingOrder}
+                  </b>
+                )}
               </a>
             </React.Fragment>
           ))}
+          {live && (
+            <a href="/#mi-taller">
+              <ArrowUpRight size={18} />
+              <span>Clientes, equipo y mensajes</span>
+            </a>
+          )}
         </nav>
         <div className="sidebar-foot">
           <span className="avatar">TE</span>
           <div>
-            <strong>Espacio de demostración</strong>
-            <small>Datos solo en este navegador</small>
+            <strong>
+              {live
+                ? data.settings?.name || "Taller Express"
+                : "Espacio de demostración"}
+            </strong>
+            <small>
+              {live ? "Administración" : "Datos solo en este navegador"}
+            </small>
           </div>
         </div>
       </aside>
@@ -474,17 +895,37 @@ function App() {
             <button
               className="icon-button mobile-toggle"
               ref={menuButton}
-              aria-label="Abrir menú"
+              aria-label="Abrir secciones"
+              aria-expanded={mobile}
+              aria-controls="operations-navigation"
               onClick={() => setMobile(true)}
             >
               <Menu />
             </button>
-            <span>Taller Express</span>
-            <span className="slash">/</span>
+            {page !== "inicio" && (
+              <>
+                <a className="operation-breadcrumb-home" href="#inicio">
+                  Centro de control
+                </a>
+                <span className="slash" aria-hidden="true">
+                  /
+                </span>
+              </>
+            )}
             <strong>{title}</strong>
           </div>
           <div className="top-tools">
-            <span className="demo-dot">Demo independiente</span>
+            {live ? (
+              <button
+                className="secondary"
+                onClick={() => reloadOperations()}
+                disabled={saving}
+              >
+                Actualizar
+              </button>
+            ) : (
+              <span className="demo-dot">Demo independiente</span>
+            )}
             <button
               className="icon-button notification-button"
               aria-label={`Notificaciones, ${unread} sin leer`}
@@ -500,10 +941,16 @@ function App() {
           {storageError && (
             <div className="error-banner" role="alert">
               {storageError}
-              <button onClick={exportData}>Exportar copia</button>
+              {live ? (
+                <button onClick={() => reloadOperations()} disabled={saving}>
+                  Actualizar datos
+                </button>
+              ) : (
+                <button onClick={exportData}>Exportar copia</button>
+              )}
             </div>
           )}
-          <div className="page-heading">
+          <div className={page === "agenda" ? "page-heading booking-heading" : "page-heading"}>
             <div>
               <div className="eyebrow">
                 {page === "inicio"
@@ -524,11 +971,19 @@ function App() {
                   ? "Cada vehículo, cada servicio y el siguiente paso. En un solo lugar."
                   : page === "asistente"
                     ? "Una segunda mirada para preparar la revisión técnica."
-                    : "Espacio de demostración · sin conexión a datos de clientes reales."}
+                    : live
+                      ? (operationDescriptions[page] ??
+                        "Administración de " +
+                          (data.settings?.name || "Taller Express"))
+                      : "Espacio de demostración · sin conexión a datos de clientes reales."}
               </p>
             </div>
             {["inicio", "ordenes"].includes(page) ? (
-              <button className="primary" onClick={() => open("orden")}>
+              <button
+                className="primary"
+                disabled={!data.vehicles.length}
+                onClick={() => open("orden")}
+              >
                 <Plus size={18} /> Nueva orden
               </button>
             ) : page === "vehiculos" ? (
@@ -536,20 +991,183 @@ function App() {
                 <Plus size={18} /> Registrar vehículo
               </button>
             ) : page === "agenda" ? (
-              <button className="primary" onClick={() => open("cita")}>
+              <button
+                className="primary"
+                disabled={busyDay || day < currentDay || !data.vehicles.length}
+                onClick={() => openBooking()}
+              >
                 <Plus size={18} /> Agendar cita
               </button>
             ) : page === "cotizaciones" ? (
-              <button className="primary" onClick={() => open("cotizacion")}>
+              <button
+                className="primary"
+                disabled={!quoteableOrders.length}
+                onClick={() => openQuote()}
+              >
                 <Plus size={18} /> Nueva cotización
               </button>
             ) : page === "reportes" ? (
               <button className="primary" onClick={() => open("movimiento")}>
                 <Plus size={18} /> Registrar movimiento
               </button>
+            ) : page === "inventario" && live ? (
+              <button className="primary" onClick={() => open("refaccion")}>
+                <Plus size={18} /> Agregar refacción
+              </button>
             ) : null}
           </div>
-          {page === "inicio" && (
+          {page === "empezar" && live && (
+            <ol className="operation-guide">
+              {[
+                [
+                  "Revisa tu primera solicitud",
+                  "En Solicitudes puedes revisar el vehículo, el motivo y la foto que envió el cliente. Crea una orden cuando el trabajo esté confirmado.",
+                  "solicitudes",
+                ],
+                [
+                  "Coordina el trabajo",
+                  "Abre la orden para seguir su etapa. Registra la cotización y su autorización antes de avanzar a reparación.",
+                  "ordenes",
+                ],
+                [
+                  "Organiza las fechas del taller",
+                  "Agenda citas por bahía y agrega entregas, cortes y juntas. Marca un día como ocupado cuando ya no tengas capacidad.",
+                  "agenda",
+                ],
+                [
+                  "Registra tus insumos",
+                  "Usa el catálogo como punto de partida e indica cuántas unidades tienes y cuándo necesitas reponerlas.",
+                  "inventario",
+                ],
+              ].map(([label, description, route]) => (
+                <li className="panel" key={route}>
+                  <h2>{label}</h2>
+                  <p>{description}</p>
+                  <a className="text-link" href={"#" + route}>
+                    Abrir{" "}
+                    {navigation
+                      .find((entry) => entry.id === route)
+                      ?.name.toLowerCase()}{" "}
+                    <ArrowRight size={16} />
+                  </a>
+                </li>
+              ))}
+            </ol>
+          )}
+          {page === "inicio" && live && (
+            <div className="operation-overview">
+              <section aria-labelledby="workshop-summary">
+                <div className="operation-heading">
+                  <div>
+                    <h2 id="workshop-summary">Resumen del taller</h2>
+                    <p>{currentDay.split("-").reverse().join("/")}</p>
+                  </div>
+                  <a className="secondary" href="#empezar">
+                    Cómo empezar <ArrowRight size={16} />
+                  </a>
+                </div>
+                <div className="operation-metrics">
+                  {[
+                    ["Solicitudes sin orden", awaitingOrder, "solicitudes"],
+                    ["Órdenes activas", active.length, "ordenes"],
+                    ["Cotizaciones pendientes", pending.length, "cotizaciones"],
+                    [
+                      "Citas confirmadas hoy",
+                      todayAppointments.length,
+                      "agenda",
+                    ],
+                    ["Refacciones por reponer", low.length, "inventario"],
+                    [
+                      "Vehículos registrados",
+                      data.vehicles.length,
+                      "vehiculos",
+                    ],
+                    [
+                      "Listos para entrega",
+                      active.filter((order) => order.stage === "Listo").length,
+                      "ordenes",
+                    ],
+                    [
+                      "Ingresos registrados este mes",
+                      money(
+                        totals(
+                          data.ledger.filter((entry) =>
+                            entry.date.startsWith(currentDay.slice(0, 7)),
+                          ),
+                        ).income,
+                      ),
+                      "reportes",
+                    ],
+                  ].map(([label, value, route]) => (
+                    <a
+                      className="panel operation-metric"
+                      href={"#" + route}
+                      key={label}
+                    >
+                      <span>{label}</span>
+                      <strong>{value}</strong>
+                      <ArrowUpRight size={17} aria-hidden="true" />
+                    </a>
+                  ))}
+                </div>
+              </section>
+              <div className="schedule-grid operation-details">
+                <section className="panel schedule">
+                  <div className="panel-heading">
+                    <h2>Órdenes en curso</h2>
+                    <a className="text-link" href="#ordenes">
+                      Ver todas
+                    </a>
+                  </div>
+                  <OrderRows orders={active.slice(0, 5)} />
+                </section>
+                <section className="panel schedule">
+                  <div className="panel-heading">
+                    <h2>Agenda de hoy</h2>
+                    <a
+                      className="text-link"
+                      href="#agenda"
+                      onClick={() => setDay(currentDay)}
+                    >
+                      Abrir agenda
+                    </a>
+                  </div>
+                  {!todayAppointments.length &&
+                    !agendaEvents.some(
+                      (event) => event.date === currentDay,
+                    ) && (
+                      <Empty text="Hoy no hay citas ni eventos registrados." />
+                    )}
+                  {todayAppointments.slice(0, 4).map((slot) => (
+                    <div className="schedule-slot" key={slot.id}>
+                      <time>{slot.time}</time>
+                      <div>
+                        <strong>{slot.service}</strong>
+                        <span>
+                          {vehicle(slot.vehicle)?.name} · {slot.resource}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                  {nextEvents
+                    .filter((event) => event.date === currentDay)
+                    .slice(0, 4)
+                    .map((event) => (
+                      <div className="operation-event" key={event.id}>
+                        <div className="operation-event-copy">
+                          <span className="operation-event-kind">
+                            {event.kind}
+                          </span>
+                          <strong>{event.title}</strong>
+                        </div>
+                        <small>{event.time || "Todo el día"}</small>
+                      </div>
+                    ))}
+                </section>
+              </div>
+            </div>
+          )}
+          {page === "inicio" && !live && (
             <>
               <div className="overview-grid">
                 <section className="garage panel">
@@ -558,32 +1176,32 @@ function App() {
                       <span className="section-kicker">BAHÍA DIGITAL</span>
                       <h2>El detalle hace la diferencia.</h2>
                     </div>
-                    <span className="tag-outline">Visor 3D</span>
+                    <span className="tag-outline">Vista previa</span>
                   </div>
-                  <Suspense
-                    fallback={
-                      <div className="stage-loading">
-                        Preparando el estudio…
-                      </div>
-                    }
-                  >
-                    <CarStage />
-                  </Suspense>
+                  <img
+                    className="garage-preview"
+                    src="/photos/deportivo-exterior.webp"
+                    alt="Fotograf?a de un deportivo frente a un garaje"
+                  />
                   <div className="garage-bottom">
                     <div>
                       <span className="live-mark" />
                       <strong>Estudio del vehículo</strong>
-                      <small>Explora el modelo desde cualquier ángulo</small>
+                      <small>
+                        Disponible al iniciar sesión en Taller Express
+                      </small>
                     </div>
-                    <button onClick={() => go("visor")} className="text-link">
-                      Abrir estudio <ArrowUpRight size={18} />
-                    </button>
+                    <a href="/#mi-taller" className="text-link">
+                      Ir al visor 3D <ArrowUpRight size={18} />
+                    </a>
                   </div>
                 </section>
                 <section className="attention panel">
                   <div className="panel-heading">
                     <h2>Próximo paso</h2>
-                    <span className="tiny">Operación demo</span>
+                    <span className="tiny">
+                      {live ? "Operación del taller" : "Operación demo"}
+                    </span>
                   </div>
                   <div className="focus-count">
                     <span>{String(pending.length).padStart(2, "0")}</span>
@@ -630,7 +1248,7 @@ function App() {
               </div>
               <section
                 className="metrics-strip"
-                aria-label="Resumen de demostración"
+                aria-label="Resumen del taller"
               >
                 <Metric
                   title="Órdenes activas"
@@ -660,7 +1278,9 @@ function App() {
                 <Metric
                   title="Vehículos registrados"
                   value={String(data.vehicles.length).padStart(2, "0")}
-                  sub="Expedientes de ejemplo"
+                  sub={
+                    live ? "Expedientes registrados" : "Expedientes de ejemplo"
+                  }
                 />
               </section>
               <div className="bottom-grid">
@@ -715,8 +1335,73 @@ function App() {
               </div>
             </>
           )}
+          {page === "solicitudes" && remote && (
+            <>
+              <div className="toolbar">
+                <SearchField query={query} setQuery={setQuery} />
+              </div>
+              <section className="panel operation-requests">
+                {visibleRequests.map((r) => {
+                  const car = vehicle(r.vehicle);
+                  const order = orderByRequest.get(r.id);
+                  return (
+                    <article className="operation-request" key={r.id}>
+                      <div>
+                        <ServiceCustomer
+                          person={r.customer}
+                          fallback={car?.owner}
+                          serviceId={r.id}
+                          channel="administrador"
+                        />
+                        <p className="tiny">
+                          {new Date(r.created_at).toLocaleDateString("es-MX")}
+                        </p>
+                        <h2>{r.service}</h2>
+                        <p>
+                          {car?.name} · {car?.plate}
+                        </p>
+                        <p>
+                          {r.mechanic}
+                          {r.has_photo ? " ? Con foto" : ""}
+                        </p>
+                        <p>{r.description}</p>
+                        <a className="text-link" href={serviceLink(r.id)}>
+                          Ver solicitud <ArrowUpRight size={15} />
+                        </a>
+                      </div>
+                      {order ? (
+                        <span className="status">Orden {order.id}</span>
+                      ) : (
+                        <button
+                          className="secondary"
+                          disabled={saving}
+                          onClick={() => importRequest(r)}
+                        >
+                          Crear orden
+                        </button>
+                      )}
+                    </article>
+                  );
+                })}
+                {!visibleRequests.length && (
+                  <Empty
+                    text={
+                      remote.requests.length
+                        ? "No hay coincidencias para esa b?squeda."
+                        : "A?n no hay solicitudes de clientes."
+                    }
+                  />
+                )}
+              </section>
+            </>
+          )}
           {page === "ordenes" && (
             <>
+              {live && (
+                <button className="secondary" onClick={() => go("solicitudes")}>
+                  Ver solicitudes de clientes <ArrowRight size={16} />
+                </button>
+              )}
               <div className="toolbar">
                 <SearchField query={query} setQuery={setQuery} />
                 <label className="inline-label">
@@ -741,55 +1426,96 @@ function App() {
                         `${o.id} ${o.service} ${vehicle(o.vehicle)?.name} ${vehicle(o.vehicle)?.plate}`,
                       ),
                   )
-                  .map((o) => (
-                    <article className="work-card panel" key={o.id}>
-                      <div className="card-top">
-                        <span className="mono">{o.id}</span>
-                        <span className="status">{o.stage}</span>
-                      </div>
-                      <h2>{vehicle(o.vehicle)?.name}</h2>
-                      <p>{o.service}</p>
-                      <div className="work-meta">
-                        <span>{vehicle(o.vehicle)?.plate}</span>
-                        <span>{o.mechanic}</span>
-                      </div>
-                      <div
-                        className="step-track"
-                        aria-label={`Etapa ${stages.indexOf(o.stage) + 1} de 8`}
-                      >
-                        {stages.map((s, i) => (
-                          <i
-                            key={s}
-                            className={
-                              i <= stages.indexOf(o.stage) ? "complete" : ""
-                            }
-                            title={s}
+                  .map((o) => {
+                    const customerRequest =
+                      (o.sourceRequest
+                        ? remote?.requests.find((r) => r.id === o.sourceRequest)
+                        : undefined) ?? requestsByVehicle.get(o.vehicle);
+                    const evidence = photosByVehicle.get(o.vehicle)?.[0];
+                    return (
+                      <article className="work-card panel" key={o.id}>
+                        {live && (
+                          <ServiceCustomer
+                            person={customerRequest?.customer}
+                            fallback={vehicle(o.vehicle)?.owner}
+                            serviceId={customerRequest?.id ?? ""}
+                            channel="administrador"
                           />
-                        ))}
-                      </div>
-                      <p className="notes">{o.notes || "Sin observaciones."}</p>
-                      <button
-                        disabled={o.stage === "Entregado"}
-                        onClick={() =>
-                          commit(
-                            (s) => ({
-                              ...s,
-                              orders: s.orders.map((x) =>
-                                x.id === o.id ? advance(x, s.quotes) : x,
-                              ),
-                            }),
-                            "Etapa actualizada.",
-                          )
-                        }
-                        className="secondary full"
-                      >
-                        {o.stage === "Entregado"
-                          ? "Orden terminada"
-                          : `Avanzar a ${stages[stages.indexOf(o.stage) + 1]}`}
-                        <ArrowRight size={16} />
-                      </button>
-                    </article>
-                  ))}
+                        )}
+                        {evidence && (
+                          <VehicleEvidence
+                            id={evidence.id}
+                            name={vehicle(o.vehicle)?.name}
+                          />
+                        )}
+                        <div className="card-top">
+                          <span className="mono">{o.id}</span>
+                          <span className="status">{o.stage}</span>
+                        </div>
+                        <h2>{vehicle(o.vehicle)?.name}</h2>
+                        <p>{o.service}</p>
+                        <div className="work-meta">
+                          <span>{vehicle(o.vehicle)?.plate}</span>
+                          <span>{o.mechanic}</span>
+                        </div>
+                        <div
+                          className="step-track"
+                          aria-label={`Etapa ${stages.indexOf(o.stage) + 1} de 8`}
+                        >
+                          {stages.map((s, i) => (
+                            <i
+                              key={s}
+                              className={
+                                i <= stages.indexOf(o.stage) ? "complete" : ""
+                              }
+                              title={s}
+                            />
+                          ))}
+                        </div>
+                        <p className="notes">
+                          {o.notes || "Sin observaciones."}
+                        </p>
+                        {o.sourceRequest && (
+                          <a
+                            className="text-link"
+                            href={serviceLink(o.sourceRequest)}
+                          >
+                            Solicitud y foto del cliente{" "}
+                            <ArrowUpRight size={15} />
+                          </a>
+                        )}
+                        {quoteableOrders.some((order) => order.id === o.id) && (
+                          <button
+                            type="button"
+                            className="secondary"
+                            onClick={() => openQuote(o.id)}
+                          >
+                            Nueva cotización <ArrowRight size={15} />
+                          </button>
+                        )}
+                        <button
+                          disabled={saving || o.stage === "Entregado"}
+                          onClick={() =>
+                            commit(
+                              (s) => ({
+                                ...s,
+                                orders: s.orders.map((x) =>
+                                  x.id === o.id ? advance(x, s.quotes) : x,
+                                ),
+                              }),
+                              "Etapa actualizada.",
+                            )
+                          }
+                          className="secondary full"
+                        >
+                          {o.stage === "Entregado"
+                            ? "Orden terminada"
+                            : `Avanzar a ${stages[stages.indexOf(o.stage) + 1]}`}
+                          <ArrowRight size={16} />
+                        </button>
+                      </article>
+                    );
+                  })}
               </div>
               {!data.orders.some(
                 (o) =>
@@ -816,7 +1542,19 @@ function App() {
                         key={v.id}
                         onClick={() => setVehicleId(v.id)}
                       >
-                        <CarFront size={28} />
+                        {photosByVehicle.get(v.id)?.[0] ? (
+                          <img
+                            className="vehicle-list-photo"
+                            src={
+                              "/api/photo?id=" +
+                              photosByVehicle.get(v.id)![0].id
+                            }
+                            alt=""
+                            loading="lazy"
+                          />
+                        ) : (
+                          <CarFront size={28} />
+                        )}
                         <span>
                           <strong>{v.name}</strong>
                           <small>
@@ -843,7 +1581,11 @@ function App() {
                       </div>
                       <div>
                         <dt>Kilometraje</dt>
-                        <dd>{selected.km.toLocaleString("es-MX")} km</dd>
+                        <dd>
+                          {selected.id.startsWith("cliente:")
+                            ? "Sin registro"
+                            : selected.km.toLocaleString("es-MX") + " km"}
+                        </dd>
                       </div>
                       <div>
                         <dt>Color</dt>
@@ -859,13 +1601,49 @@ function App() {
                         </dd>
                       </div>
                     </dl>
+                    <h3>Fotos del vehículo</h3>
+                    {photosByVehicle.get(selected.id)?.length ? (
+                      <div className="vehicle-evidence-grid">
+                        {photosByVehicle.get(selected.id)?.map((request) => (
+                          <VehicleEvidence
+                            key={request.id}
+                            id={request.id}
+                            name={selected.name}
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="tiny">
+                        Aún no hay fotos aprobadas para este vehículo.
+                      </p>
+                    )}
                     <h3>Historial de servicio</h3>
                     <OrderRows
                       orders={data.orders.filter(
                         (o) => o.vehicle === selected.id,
                       )}
                     />
-                    <button className="secondary" onClick={() => open("orden")}>
+                    {remote?.requests
+                      .filter((r) => r.vehicle === selected.id)
+                      .map((r) => (
+                        <article key={r.id} className="operation-request">
+                          <div>
+                            <ServiceCustomer
+                              person={r.customer}
+                              fallback={selected.owner}
+                              serviceId={r.id}
+                              channel="administrador"
+                            />
+                            <a className="text-link" href={serviceLink(r.id)}>
+                              {r.service} <ArrowUpRight size={15} />
+                            </a>
+                          </div>
+                        </article>
+                      ))}
+                    <button
+                      className="secondary"
+                      onClick={() => open("orden", selected.id)}
+                    >
                       <Plus size={16} /> Crear orden para este vehículo
                     </button>
                   </section>
@@ -877,9 +1655,31 @@ function App() {
             <>
               <div className="notice">
                 <FileCheck2 size={18} />
-                Las autorizaciones aquí son simuladas. No se contacta a ningún
-                cliente ni se realiza ningún cobro.
+                {live
+                  ? "Crea presupuestos en MXN y registra la decisión del cliente cuando te confirme."
+                  : "Demostración de creación y autorización de cotizaciones."}
               </div>
+              {!data.quotes.length && (
+                <section className="panel quote-card">
+                  <h2>Aún no hay cotizaciones</h2>
+                  <p>
+                    {quoteableOrders.length
+                      ? "Elige una orden de trabajo para crear el primer presupuesto."
+                      : "Crea una orden de trabajo para preparar un presupuesto."}
+                  </p>
+                  <button
+                    className="secondary"
+                    onClick={() =>
+                      quoteableOrders.length ? openQuote() : go("ordenes")
+                    }
+                  >
+                    {quoteableOrders.length
+                      ? "Crear primera cotización"
+                      : "Ir a órdenes de trabajo"}{" "}
+                    <ArrowRight size={16} />
+                  </button>
+                </section>
+              )}
               <div className="work-grid">
                 {data.quotes.map((q) => (
                   <article className="panel quote-card" key={q.id}>
@@ -896,12 +1696,7 @@ function App() {
                       </span>
                     </div>
                     <h2>
-                      {
-                        vehicle(
-                          data.orders.find((o) => o.id === q.order)?.vehicle ||
-                            "",
-                        )?.name
-                      }
+                      {vehicle(ordersById.get(q.order)?.vehicle || "")?.name}
                     </h2>
                     <p>{q.concept}</p>
                     <div className="quote-price">
@@ -911,20 +1706,25 @@ function App() {
                       <div className="button-row">
                         <button
                           className="secondary"
+                          disabled={saving}
                           onClick={() => approve(q.id, "Rechazada")}
                         >
                           Rechazar
                         </button>
                         <button
                           className="primary"
+                          disabled={saving}
                           onClick={() => approve(q.id, "Autorizada")}
                         >
-                          <Check size={17} /> Autorizar demo
+                          <Check size={17} />{" "}
+                          {live ? "Registrar autorización" : "Autorizar demo"}
                         </button>
                       </div>
                     ) : (
                       <p className="tiny">
-                        Resolución registrada en esta demostración.
+                        {live
+                          ? "Resolución registrada en el taller."
+                          : "Resolución registrada en esta demostración."}
                       </p>
                     )}
                   </article>
@@ -934,32 +1734,97 @@ function App() {
           )}
           {page === "agenda" && (
             <>
-              <div className="toolbar">
-                <div className="date-controls">
+              <AgendaCalendar
+                day={day}
+                today={currentDay}
+                appointments={data.appointments}
+                events={agendaEvents}
+                vehicles={data.vehicles}
+                onBook={openBooking}
+                onViewBooking={setDay}
+                onDay={(date) => {
+                  setDay(date);
+                  setDayMenu(true);
+                }}
+              />
+              {dayMenu && (
+                <section
+                  className="panel calendar-day-menu"
+                  aria-label="Acciones del día"
+                >
+                  <div>
+                    <h2>{day.split("-").reverse().join("/")}</h2>
+                    <small>
+                      {busyDay
+                        ? "Día ocupado"
+                        : "Citas de 30 minutos · 09:00–18:00"}
+                    </small>
+                  </div>
                   <button
-                    aria-label="Día anterior"
-                    onClick={() => setDay(shiftDay(day, -1))}
+                    className="primary"
+                    onClick={() => {
+                      openEvent();
+                      setEventKind("Otro");
+                    }}
                   >
-                    <ChevronLeft size={18} />
+                    Escribir plan del día
                   </button>
-                  <label>
-                    Fecha
-                    <input
-                      type="date"
-                      value={day}
-                      onChange={(e) => e.target.value && setDay(e.target.value)}
-                    />
-                  </label>
                   <button
-                    aria-label="Día siguiente"
-                    onClick={() => setDay(shiftDay(day, 1))}
+                    className="secondary"
+                    disabled={
+                      busyDay || day < currentDay || !data.vehicles.length
+                    }
+                    onClick={() => openBooking()}
                   >
-                    <ChevronRight size={18} />
+                    Agendar cita
                   </button>
-                  <button onClick={() => setDay(today())}>Hoy</button>
+                  <button
+                    className="secondary"
+                    aria-label="Cerrar acciones del día"
+                    onClick={() => setDayMenu(false)}
+                  >
+                    <X size={16} />
+                  </button>
+                </section>
+              )}
+              <section className="panel schedule operation-planner">
+                <div className="panel-heading">
+                  <div>
+                    <h2>Plan del día</h2>
+                    <p>
+                      {busyDay
+                        ? "Día ocupado · agenda cerrada para citas nuevas"
+                        : "Agenda abierta"}
+                    </p>
+                  </div>
+                  <button className="secondary" onClick={() => openEvent()}>
+                    <Plus size={16} /> Agregar evento
+                  </button>
                 </div>
-                <span className="tiny">Citas de 30 minutos · 09:00–18:00</span>
-              </div>
+                {!dayEvents.length && (
+                  <Empty text="Agrega una entrega, una junta, una fecha de corte o un día ocupado." />
+                )}
+                {[...dayEvents]
+                  .sort((a, b) => a.time.localeCompare(b.time))
+                  .map((event) => (
+                    <div className="operation-event" key={event.id}>
+                      <div className="operation-event-copy">
+                        <span className="operation-event-kind">
+                          {event.kind}
+                        </span>
+                        <strong>{event.title}</strong>
+                        {event.notes && <p>{event.notes}</p>}
+                        <small>{event.time || "Todo el día"}</small>
+                      </div>
+                      <button
+                        className="secondary"
+                        onClick={() => openEvent(event)}
+                      >
+                        Editar
+                      </button>
+                    </div>
+                  ))}
+              </section>
               <div className="schedule-grid">
                 {["Bahía 01", "Bahía 02"].map((resource) => (
                   <section className="panel schedule" key={resource}>
@@ -1000,7 +1865,7 @@ function App() {
                                         : x,
                                     ),
                                   }),
-                                  "Cita cancelada. El horario vuelve a estar disponible.",
+                                  "Cita cancelada.",
                                 )
                               }
                             >
@@ -1012,11 +1877,44 @@ function App() {
                     {!data.appointments.some(
                       (a) => a.date === day && a.resource === resource,
                     ) && (
-                      <Empty text="Bahía disponible. Agenda la primera cita del día." />
+                      <Empty
+                        text={
+                          busyDay
+                            ? "Sin citas. Día ocupado."
+                            : "Sin citas registradas para esta bahía."
+                        }
+                      />
                     )}
                   </section>
                 ))}
               </div>
+              {!!nextEvents.filter((event) => event.date !== day).length && (
+                <section className="panel schedule operation-planner">
+                  <div className="panel-heading">
+                    <h2>Próximas fechas</h2>
+                  </div>
+                  {nextEvents
+                    .filter((event) => event.date !== day)
+                    .slice(0, 8)
+                    .map((event) => (
+                      <div className="operation-event" key={event.id}>
+                        <div className="operation-event-copy">
+                          <span className="operation-event-kind">
+                            {event.kind}
+                          </span>
+                          <strong>{event.title}</strong>
+                        </div>
+                        <button
+                          className="secondary"
+                          onClick={() => setDay(event.date)}
+                        >
+                          {event.date.split("-").reverse().join("/")}{" "}
+                          <ArrowRight size={16} />
+                        </button>
+                      </div>
+                    ))}
+                </section>
+              )}
             </>
           )}
           {page === "inventario" && (
@@ -1030,7 +1928,18 @@ function App() {
                   .filter((p) => search(`${p.name} ${p.sku}`))
                   .map((p) => (
                     <div className="inventory-row" key={p.id}>
-                      <Package size={23} />
+                      {p.catalogKey ? (
+                        <img
+                          className="inventory-thumb"
+                          src={`/photos/inventario/${p.catalogKey}.webp`}
+                          alt=""
+                          width="48"
+                          height="48"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <Package size={23} />
+                      )}
                       <div>
                         <strong>{p.name}</strong>
                         <span>
@@ -1055,7 +1964,7 @@ function App() {
                                   x.id === p.id ? stockChange(x, -1) : x,
                                 ),
                               }),
-                              "Consumo registrado en la demo.",
+                              "Consumo registrado.",
                             )
                           }
                         >
@@ -1071,7 +1980,7 @@ function App() {
                                   x.id === p.id ? stockChange(x, 1) : x,
                                 ),
                               }),
-                              "Entrada registrada en la demo.",
+                              "Entrada registrada.",
                             )
                           }
                         >
@@ -1082,7 +1991,100 @@ function App() {
                   ))}
               </section>
               {!data.inventory.some((p) => search(`${p.name} ${p.sku}`)) && (
-                <Empty text="No hay refacciones para esta búsqueda." />
+                <Empty
+                  text={
+                    query
+                      ? "No hay existencias registradas para esta búsqueda."
+                      : "Todavía no hay insumos registrados. Agrega una refacción o elige una del catálogo."
+                  }
+                />
+              )}
+              {live && (
+                <section
+                  className="inventory-catalog"
+                  aria-labelledby="inventory-catalog"
+                >
+                  <div className="operation-heading">
+                    <div>
+                      <h2 id="inventory-catalog">Insumos para el taller</h2>
+                      <p>
+                        Usa estas referencias para registrar tus propias
+                        existencias.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="inventory-catalog-grid">
+                    {inventoryCatalog
+                      .filter((item) => search(`${item.name} ${item.sku}`))
+                      .map((item) => {
+                        const registered = data.inventory.some(
+                          (p) =>
+                            p.catalogKey === item.key ||
+                            p.sku.toUpperCase() === item.sku,
+                        );
+                        return (
+                          <article
+                            className="panel inventory-product"
+                            key={item.key}
+                          >
+                            <img
+                              src={`/photos/inventario/${item.key}.webp`}
+                              alt={item.name}
+                              width="520"
+                              height="350"
+                              loading="lazy"
+                              decoding="async"
+                            />
+                            <div>
+                              <h3>{item.name}</h3>
+                              <p>{item.detail}</p>
+                              <button
+                                className="secondary"
+                                disabled={registered}
+                                onClick={() => {
+                                  open("refaccion");
+                                  setProduct(item);
+                                }}
+                              >
+                                {registered
+                                  ? "En inventario"
+                                  : "Registrar insumo"}
+                              </button>
+                            </div>
+                          </article>
+                        );
+                      })}
+                  </div>
+                  {inventoryCatalog.some((item) =>
+                    search(`${item.name} ${item.sku}`),
+                  ) && (
+                    <details className="inventory-credits">
+                      <summary>Créditos de las fotos</summary>
+                      <ul>
+                        {inventoryCatalog.map((item) => (
+                          <li key={item.key}>
+                            <a
+                              href={item.source}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {item.name}
+                            </a>{" "}
+                            ·{" "}
+                            <a
+                              href={item.license}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {item.credit}
+                            </a>{" "}
+                            · Redimensionada y convertida a WebP
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                </section>
               )}
             </>
           )}
@@ -1223,33 +2225,7 @@ function App() {
               ))}
             </section>
           )}
-          {page === "visor" && (
-            <section className="panel large-viewer">
-              <div className="panel-heading">
-                <div>
-                  <h2>Estudio automotriz</h2>
-                  <p>Giro libre · iluminación de estudio · geometría 3D</p>
-                </div>
-                <Box size={22} />
-              </div>
-              <Suspense
-                fallback={
-                  <div className="stage-loading">Preparando el modelo…</div>
-                }
-              >
-                <CarStage />
-              </Suspense>
-              <p className="model-credit">
-                Modelo «Car Concept», Eric Chadwick / Darmstadt Graphics Group ·
-                CC BY 4.0. Pintura e iluminación adaptadas. No representa el
-                vehículo de un cliente.{" "}
-                <a href="/models/LICENCIA.md" target="_blank" rel="noreferrer">
-                  Créditos del modelo
-                </a>
-              </p>
-            </section>
-          )}
-          {page === "asistente" && (
+          {page === "asistente" && !live && (
             <section className="panel assistant-panel">
               <div className="assistant-symbol">
                 <Sparkles size={32} />
@@ -1260,9 +2236,8 @@ function App() {
                 empieza con buenas preguntas.
               </h2>
               <p>
-                El espacio del asistente está preparado. La conexión con IA aún
-                no está activada; aquí puedes preparar una ficha para la
-                revisión del mecánico.
+                Prepara una ficha de observaciones para que el técnico sepa qué
+                revisar y qué confirmar con el cliente.
               </p>
               <label>
                 Síntomas observados
@@ -1277,21 +2252,66 @@ function App() {
                 />
               </label>
               <p className="tiny">
-                {storageError
-                  ? "No se pudo guardar el borrador. Exporta una copia antes de cerrar."
-                  : "Borrador guardado en este navegador. Se copiará a las observaciones al abrir una orden desde aquí."}
+                El borrador se copia a las observaciones al abrir una orden
+                desde aquí.
               </p>
               <div className="notice">
-                <AlertCircle size={18} />
-                Pendiente: conectar el proveedor de IA y validar las respuestas
-                con el técnico. No se emiten diagnósticos automáticos.
+                <AlertCircle size={18} /> La ficha sirve para recopilar
+                observaciones. El técnico confirma el diagnóstico.
               </div>
               <button className="secondary" onClick={() => open("orden")}>
                 Abrir orden de revisión <ArrowRight size={16} />
               </button>
             </section>
           )}
-          {page === "ajustes" && (
+          {page === "ajustes" && live && (
+            <section className="panel settings">
+              <h2>Datos del taller</h2>
+              <form
+                className="operation-settings"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const values = new FormData(e.currentTarget);
+                  commit(
+                    (s) => ({
+                      ...s,
+                      settings: {
+                        name: String(values.get("name") || "").trim(),
+                        contact: String(values.get("contact") || "").trim(),
+                      },
+                    }),
+                    "Configuración guardada.",
+                  );
+                }}
+              >
+                <label>
+                  Nombre del taller
+                  <input
+                    name="name"
+                    required
+                    maxLength={80}
+                    defaultValue={data.settings?.name ?? "Taller Express"}
+                  />
+                </label>
+                <label>
+                  Correo de contacto interno
+                  <input
+                    name="contact"
+                    type="email"
+                    maxLength={254}
+                    defaultValue={data.settings?.contact ?? ""}
+                  />
+                </label>
+                <button type="submit" className="primary" disabled={saving}>
+                  <Check size={16} /> Guardar datos
+                </button>
+              </form>
+              <button className="secondary" onClick={exportData}>
+                <Download size={16} /> Exportar registros
+              </button>
+            </section>
+          )}
+          {page === "ajustes" && !live && (
             <section className="panel settings">
               <h2>Un proyecto nuevo, independiente.</h2>
               <p>
@@ -1334,10 +2354,63 @@ function App() {
               TALLER EXPRESS <b>2.0</b>
             </span>
             <span>Nueva experiencia · Deportivo Premium</span>
-            <span>Demostración local</span>
+            <span>{live ? "Centro de operación" : "Demostración local"}</span>
           </footer>
         </main>
       </div>
+      {live && (
+        <WorkshopAssistant
+          open={assistantOpen}
+          setOpen={setAssistantOpen}
+          intro="Hola. Pregúntame por la agenda, las órdenes, las cotizaciones o el inventario. También puedo ayudarte a preparar una ficha de revisión."
+          subtitle="Guía de operación y revisión"
+          questions={[
+            "¿Cuántas citas hay hoy?",
+            "¿Qué insumos debo reponer?",
+            "El auto vibra al frenar",
+          ]}
+          answer={(question, previous) =>
+            answerWorkshop(
+              question,
+              {
+                quotes: pending.length,
+                appointments: todayAppointments.length,
+                agenda: {
+                  today: currentDay,
+                  selected: day,
+                  appointments: data.appointments,
+                  events: agendaEvents,
+                },
+                lowStock: low.map((item) => item.name),
+                requests: awaitingOrder,
+                orders: active.length,
+              },
+              previous,
+            )
+          }
+          go={(route) => {
+            if (route === "personas" || route === "mensajes") {
+              location.assign("/#mi-taller/" + route);
+              return;
+            }
+            go(route);
+          }}
+          reviewActions={{
+            draft: data.assistantDraft || "",
+            saveDraft: (draft) =>
+              commit(
+                (state) => ({ ...state, assistantDraft: draft }),
+                "Borrador guardado.",
+              ),
+            openOrder: (notes) => {
+              setAssistantOpen(false);
+              open("orden");
+              setOrderNotes(notes);
+            },
+            saving,
+          }}
+        />
+      )}
       <dialog
         ref={dialog}
         onCancel={() => setModal("")}
@@ -1347,7 +2420,9 @@ function App() {
         <form onSubmit={submit}>
           <div className="modal-heading">
             <div>
-              <span className="section-kicker">DEMOSTRACIÓN LOCAL</span>
+              <span className="section-kicker">
+                {live ? "OPERACIÓN DEL TALLER" : "DEMOSTRACIÓN LOCAL"}
+              </span>
               <h2 id="dialog-title">
                 {
                   (
@@ -1357,6 +2432,8 @@ function App() {
                       cita: "Agendar cita",
                       movimiento: "Registrar movimiento",
                       cotizacion: "Nueva cotización",
+                      refaccion: "Agregar refacción",
+                      evento: editingEvent ? "Editar evento" : "Agregar evento",
                     } as Record<string, string>
                   )[modal]
                 }
@@ -1383,14 +2460,11 @@ function App() {
                 <input name="name" required maxLength={80} />
               </label>
               <label>
-                Propietario de ejemplo
+                {live ? "Propietario" : "Propietario de ejemplo"}
                 <input name="owner" required maxLength={80} />
               </label>
               <div className="form-grid">
-                <label>
-                  Placa
-                  <input name="plate" required maxLength={12} />
-                </label>
+                <PlateField />
                 <label>
                   Kilometraje
                   <input
@@ -1411,7 +2485,7 @@ function App() {
           )}
           {modal === "orden" && (
             <>
-              <VehicleSelect />
+              {vehicleSelect}
               <label>
                 Servicio solicitado
                 <input name="service" required maxLength={120} />
@@ -1419,9 +2493,17 @@ function App() {
               <label>
                 Responsable
                 <select name="mechanic">
-                  <option>Equipo A</option>
-                  <option>Equipo B</option>
                   <option>Sin asignar</option>
+                  {remote ? (
+                    remote.workers.map((person) => (
+                      <option key={person.id}>{person.full_name}</option>
+                    ))
+                  ) : (
+                    <>
+                      <option>Equipo A</option>
+                      <option>Equipo B</option>
+                    </>
+                  )}
                 </select>
               </label>
               <label>
@@ -1430,14 +2512,109 @@ function App() {
                   name="notes"
                   rows={3}
                   maxLength={1000}
-                  defaultValue={page === "asistente" ? data.assistantDraft : ""}
+                  defaultValue={
+                    page === "asistente" ? data.assistantDraft : orderNotes
+                  }
                 />
               </label>
             </>
           )}
+          {modal === "evento" && (
+            <>
+              <label>
+                Tipo de evento
+                <select
+                  name="kind"
+                  value={eventKind}
+                  onChange={(e) => setEventKind(e.target.value)}
+                >
+                  {agendaKinds.map((kind) => (
+                    <option key={kind}>{kind}</option>
+                  ))}
+                </select>
+              </label>
+              <div className="form-grid">
+                <label>
+                  Fecha{" "}
+                  <input
+                    name="date"
+                    type="date"
+                    required
+                    defaultValue={editingEvent?.date ?? day}
+                  />
+                </label>
+                {eventKind !== "Día ocupado" && (
+                  <label>
+                    Hora (opcional){" "}
+                    <input
+                      name="time"
+                      type="time"
+                      defaultValue={editingEvent?.time}
+                    />
+                  </label>
+                )}
+              </div>
+              {eventKind === "Día ocupado" && (
+                <p className="tiny">
+                  Se bloquean citas nuevas en las dos bahías. Las citas
+                  confirmadas siguen en la agenda.
+                </p>
+              )}
+              <label>
+                Título{" "}
+                <input
+                  name="title"
+                  required
+                  maxLength={100}
+                  defaultValue={editingEvent?.title}
+                />
+              </label>
+              <label>
+                Notas (opcional){" "}
+                <textarea
+                  name="notes"
+                  rows={2}
+                  maxLength={500}
+                  defaultValue={editingEvent?.notes}
+                />
+              </label>
+              {editingEvent && (
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={saving}
+                  onClick={async () => {
+                    if (!window.confirm("¿Quitar este evento de la agenda?"))
+                      return;
+                    if (busy.current) return;
+                    busy.current = true;
+                    setSaving(true);
+                    setError("");
+                    try {
+                      await saveChanges({
+                        ...data,
+                        agendaEvents: agendaEvents.filter(
+                          (event) => event.id !== editingEvent.id,
+                        ),
+                      });
+                      setModal("");
+                      setToast("Evento eliminado.");
+                    } catch (error) {
+                      setError((error as Error).message);
+                    } finally {
+                      busy.current = false;
+                      setSaving(false);
+                    }
+                  }}
+                >
+                  Eliminar evento
+                </button>
+              )}
+            </>
+          )}
           {modal === "cita" && (
             <>
-              <VehicleSelect />
+              {vehicleSelect}
               <div className="form-grid">
                 <label>
                   Fecha
@@ -1458,13 +2635,13 @@ function App() {
                     max="17:30"
                     step="1800"
                     required
-                    defaultValue="09:00"
+                    defaultValue={bookingTime}
                   />
                 </label>
               </div>
               <label>
                 Bahía
-                <select name="resource">
+                <select name="resource" defaultValue={bookingBay}>
                   <option>Bahía 01</option>
                   <option>Bahía 02</option>
                 </select>
@@ -1519,28 +2696,23 @@ function App() {
             <>
               <label>
                 Orden
-                <select name="order" required>
+                <select name="order" required defaultValue={quoteOrder}>
                   <option value="">Selecciona una orden</option>
-                  {data.orders
-                    .filter(
-                      (o) =>
-                        ["Recepción", "Diagnóstico", "Cotización"].includes(
-                          o.stage,
-                        ) &&
-                        !data.quotes.some(
-                          (q) => q.order === o.id && q.status !== "Rechazada",
-                        ),
-                    )
-                    .map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.id} · {o.service}
-                      </option>
-                    ))}
+                  {quoteableOrders.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.id} · {vehicle(o.vehicle)?.name} · {o.service}
+                    </option>
+                  ))}
                 </select>
               </label>
               <label>
                 Desglose / concepto
-                <textarea name="concept" rows={3} required maxLength={1000} />
+                <textarea
+                  name="concept"
+                  rows={3}
+                  required
+                  maxLength={live ? 180 : 1000}
+                />
               </label>
               <label>
                 Total en MXN
@@ -1554,6 +2726,52 @@ function App() {
               </label>
             </>
           )}
+          {modal === "refaccion" && (
+            <>
+              <label>
+                Refacción
+                <input
+                  name="name"
+                  required
+                  maxLength={100}
+                  defaultValue={product?.name}
+                />
+              </label>
+              <label>
+                SKU
+                <input
+                  name="sku"
+                  required
+                  maxLength={30}
+                  defaultValue={product?.sku}
+                />
+              </label>
+              <div className="form-grid">
+                <label>
+                  Existencias
+                  <input
+                    name="stock"
+                    type="number"
+                    min="0"
+                    step="1"
+                    defaultValue="0"
+                    required
+                  />
+                </label>
+                <label>
+                  Mínimo
+                  <input
+                    name="min"
+                    type="number"
+                    min="0"
+                    step="1"
+                    defaultValue={product?.min ?? 0}
+                    required
+                  />
+                </label>
+              </div>
+            </>
+          )}
           <div className="modal-actions">
             <button
               type="button"
@@ -1562,8 +2780,13 @@ function App() {
             >
               Cancelar
             </button>
-            <button className="primary" type="submit">
-              <Check size={17} /> Guardar en demo
+            <button className="primary" type="submit" disabled={saving}>
+              <Check size={17} />{" "}
+              {saving
+                ? "Guardando…"
+                : live
+                  ? "Guardar registro"
+                  : "Guardar en demo"}
             </button>
           </div>
         </form>
@@ -1575,6 +2798,19 @@ function App() {
     </div>
   );
 }
+function VehicleEvidence({ id, name }: { id: string; name?: string }) {
+  const url = "/api/photo?" + new URLSearchParams({ id });
+  return (
+    <a className="vehicle-evidence" href={url} target="_blank" rel="noreferrer">
+      <img
+        src={url}
+        alt={name ? "Foto de " + name : "Foto del vehículo"}
+        loading="lazy"
+      />
+    </a>
+  );
+}
+
 function Metric({
   title,
   value,
@@ -1619,9 +2855,8 @@ function SearchField({
     </label>
   );
 }
-function shiftDay(day: string, offset: number) {
-  const d = new Date(day + "T12:00:00");
-  d.setDate(d.getDate() + offset);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-createRoot(document.getElementById("root")!).render(<App />);
+if (location.hash && location.hash !== "#inicio")
+  addEntryParents([location.pathname + "#inicio"]);
+createRoot(document.getElementById("root")!).render(
+  location.pathname === "/operacion.html" ? <OperationsEntry /> : <App />,
+);

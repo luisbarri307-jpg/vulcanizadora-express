@@ -1,0 +1,316 @@
+.operation-overview,
+.operation-guide,
+.inventory-catalog {
+  display: grid;
+  gap: 1.1rem;
+}
+.operation-breadcrumb-home {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+@media (max-width: 700px) {
+  .breadcrumb :is(.operation-breadcrumb-home, .slash) {
+    display: none;
+  }
+  .app-shell[data-operation="live"] .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  .breadcrumb {
+    min-width: 0;
+  }
+  .breadcrumb strong {
+    overflow-wrap: anywhere;
+  }
+}
+.operation-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.8rem;
+}
+.operation-heading h2,
+.operation-guide h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+.operation-heading p,
+.operation-guide p,
+.operation-planner .panel-heading p {
+  color: var(--muted, #b6b1bf);
+  margin: 0.3rem 0 0;
+}
+.operation-metrics,
+.inventory-catalog-grid,
+.operation-guide {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 0.85rem;
+}
+.operation-guide {
+  list-style-position: inside;
+  padding: 0;
+  margin: 0;
+}
+.operation-guide li {
+  padding: 1rem;
+}
+.operation-guide li::marker {
+  color: #ffa26d;
+  font-weight: 700;
+}
+.operation-guide .text-link {
+  margin-top: 0.75rem;
+}
+.operation-metric {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 1rem 1.1rem;
+  text-decoration: none;
+}
+.operation-metric strong {
+  grid-row: 2;
+  font-size: clamp(1.5rem, 3vw, 2rem);
+}
+.operation-metric svg {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  color: #ffa26d;
+}
+.operation-metric:hover {
+  border-color: #cc7d4d;
+}
+.operation-details {
+  align-items: start;
+}
+.operation-planner {
+  margin-block: 1rem;
+}
+.operation-planner,
+.operation-details .schedule {
+  --event-gutter: 24px;
+}
+.operation-planner .panel-heading,
+.operation-details .schedule .panel-heading {
+  padding-inline: var(--event-gutter);
+}
+.operation-planner .panel-heading {
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.operation-event {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  padding: 0.9rem var(--event-gutter);
+  border-top: 1px solid #ffffff1a;
+}
+.operation-event-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem 0.6rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.operation-event-copy strong {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+.operation-event-copy :is(p, small) {
+  flex-basis: 100%;
+}
+.operation-event p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.operation-event-kind {
+  display: inline-block;
+  padding: 0.18rem 0.48rem;
+  border: 1px solid #ffa26d60;
+  border-radius: 0.4rem;
+  color: #ffbd92;
+  font-size: 0.83rem;
+}
+.operation-event small {
+  color: var(--muted, #b6b1bf);
+  display: block;
+  margin: 0;
+}
+.operation-event > :is(button, small) {
+  justify-self: end;
+}
+@media (max-width: 1200px) {
+  .operation-planner,
+  .operation-details .schedule {
+    --event-gutter: 20px;
+  }
+}
+@media (max-width: 480px) {
+  .operation-planner,
+  .operation-details .schedule {
+    --event-gutter: 18px;
+  }
+}
+@media (max-width: 430px) {
+  .operation-event {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .operation-event > :is(button, small) {
+    justify-self: start;
+  }
+}
+.inventory-catalog {
+  margin-top: 1.5rem;
+}
+.inventory-catalog .operation-heading {
+  margin-bottom: 0;
+}
+.inventory-product {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.inventory-product img {
+  display: block;
+  width: 100%;
+  height: 145px;
+  object-fit: contain;
+  background: #171619;
+}
+.inventory-product > div {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 0.6rem;
+  padding: 1rem;
+}
+.inventory-product h3,
+.inventory-product p {
+  margin: 0;
+}
+.inventory-product .secondary {
+  margin-top: auto;
+}
+.inventory-thumb {
+  object-fit: contain;
+  border-radius: 0.35rem;
+  background: #171619;
+}
+.inventory-credits summary {
+  cursor: pointer;
+}
+.inventory-credits li {
+  margin-top: 0.35rem;
+}
+.inventory-credits a {
+  text-decoration: underline;
+}
+.workshop-calendar {
+  padding: clamp(0.65rem, 2vw, 1.4rem);
+}
+.calendar-toolbar,
+.calendar-day-menu {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.calendar-toolbar {
+  justify-content: space-between;
+  margin-bottom: 0.85rem;
+}
+.calendar-toolbar h2 {
+  font-size: clamp(1.1rem, 3vw, 1.55rem);
+  text-transform: capitalize;
+}
+.calendar-toolbar > div {
+  display: flex;
+  gap: 0.4rem;
+}
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: clamp(3px, 0.7vw, 8px);
+}
+.calendar-weekday {
+  text-align: center;
+  padding: 0.3rem 0;
+  color: #c2bcc8;
+  font-size: 0.8rem;
+}
+.calendar-day {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  min-height: clamp(3rem, 7vw, 5rem);
+  padding: clamp(0.25rem, 1vw, 0.65rem);
+  gap: 0.25rem;
+  text-align: left;
+  border: 1px solid #ffffff24;
+  border-radius: 0.5rem;
+  background: #211f24;
+}
+.calendar-day[aria-current="date"] strong {
+  color: #ffad77;
+}
+.calendar-day[data-outside] {
+  background: #17161a;
+  color: #aaa2af;
+}
+.calendar-day[data-closed] {
+  background: #412d28;
+}
+.calendar-day:hover,
+.calendar-day[aria-pressed="true"] {
+  border-color: #ffa573;
+}
+.calendar-day small {
+  font-size: 0.72rem;
+  color: #ffcba6;
+  overflow-wrap: anywhere;
+}
+.calendar-hint {
+  margin: 0.9rem 0 0;
+}
+.calendar-day-menu {
+  padding: 0.8rem 1rem;
+  margin-top: 0.75rem;
+}
+.calendar-day-menu > div {
+  flex: 1 1 10rem;
+}
+.calendar-day-menu h2 {
+  font-size: 1.1rem;
+  margin-bottom: 0.2rem;
+}
+.calendar-day-menu small {
+  color: #cbc1ce;
+}
+@media (max-width: 650px) {
+  .calendar-day {
+    justify-items: center;
+  }
+  .calendar-day small {
+    font-size: 0;
+  }
+  .calendar-day small::after {
+    content: "";
+    display: block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #ffad77;
+  }
+  .calendar-day[data-closed] small::after {
+    background: #ff8974;
+  }
+}

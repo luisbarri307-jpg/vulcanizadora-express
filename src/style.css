@@ -546,6 +546,12 @@ h1 em {
   place-items: center;
   color: var(--muted);
 }
+.garage-preview {
+  display: block;
+  width: 100%;
+  height: 340px;
+  object-fit: cover;
+}
 .garage-bottom {
   display: flex;
   align-items: center;
@@ -1345,12 +1351,13 @@ dialog h2 {
 }
 .form-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   margin-bottom: 18px;
 }
 .modal-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 12px;
   margin-top: 26px;
@@ -1974,5 +1981,116 @@ dialog h2 {
   .metrics-strip {
     padding-top: 18px;
     padding-bottom: 18px;
+  }
+}
+.operation-entry { max-width: 480px; margin: 10vh auto 0; padding: 24px; }
+.operation-entry a { display: inline-flex; margin: 12px; }
+.operation-requests { margin-bottom: 20px; padding: 18px; }
+.vehicle-evidence-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 185px), 1fr));
+  gap: 12px;
+  margin: 12px 0 22px;
+}
+.vehicle-evidence { display: block; border: 1px solid #ffffff2a; overflow: hidden; border-radius: 10px; background: #16151a; margin-bottom: 8px; }
+.vehicle-evidence img { display: block; width: 100%; max-height: 250px; aspect-ratio: 16 / 9; object-fit: contain; }
+.work-card .vehicle-evidence img { max-height: 180px; }
+.vehicle-list-photo { width: 52px; height: 41px; border-radius: 7px; object-fit: cover; }
+.operation-requests summary { cursor: pointer; font-weight: 700; }
+.operation-inbox-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 18px;
+  margin-bottom: 20px;
+}
+.operation-inbox-summary h2, .operation-request h2 { font-size: 20px; margin: 0 0 6px; }
+.operation-inbox-summary p { color: var(--muted); }
+.operation-request { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid #333; }
+.operation-request p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.operation-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.operation-checklist { white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; }
+.panel :is(h2, h3, p, dd),
+.order-identity,
+.appointment-row > div,
+.schedule-slot > div,
+.inventory-row > div:first-of-type,
+.ledger-row > div,
+.vehicle-select > span,
+.work-meta > span,
+.operation-request > div,
+.form-error,
+.toast {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.work-card .notes,
+.quote-card > p {
+  white-space: pre-wrap;
+}
+.search input,
+.form-grid label,
+dialog :is(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+}
+.work-card .button-row,
+.quote-card .button-row {
+  flex-wrap: wrap;
+}
+@media (max-width: 430px) {
+  .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .inventory-row > div:first-of-type { flex: 1 1 95px; }
+  .inventory-row > .inventory-thumb { flex: 0 0 48px; }
+}
+.operation-settings { display: grid; gap: 16px; margin: 16px 0; max-width: 480px; }
+.operation-settings button { justify-self: start; }
+
+/* Administrator workspace */
+.app-shell[data-operation="live"] .main-shell {
+  background: radial-gradient(ellipse at 15% 0%, #50527932, transparent 55%), #141317;
+}
+.app-shell[data-operation="live"] .topbar {
+  border-bottom-color: #ffffff1b;
+  background: #1d1b22;
+}
+.app-shell[data-operation="live"] .page-heading {
+  min-height: clamp(180px, 19vw, 270px);
+  align-items: flex-end;
+  padding: clamp(22px, 3.4vw, 40px);
+  border: 1px solid #ffffff39;
+  border-radius: 20px;
+  background:
+    linear-gradient(90deg, #100e16f2 4%, #100e16c9 44%, #100e1640 82%),
+    url("/photos/perfil-administrador.webp") 75% center / cover no-repeat, #17151d;
+  box-shadow: inset 0 1px #ffffff35, 0 14px 42px #0005;
+}
+.app-shell[data-operation="live"] .page-heading p { color: #e2dce8; }
+.app-shell[data-operation="live"] .page-heading .eyebrow { color: #d1d8ff; }
+.app-shell[data-operation="live"] .page-heading .primary,
+.app-shell[data-operation="live"] .top-tools .secondary {
+  border: 1px solid #ffffff60;
+  border-radius: 11px;
+  background: linear-gradient(150deg, #ffffff27, transparent 65%), #272533c9;
+  box-shadow: inset 0 1px #ffffff50, 0 6px 18px #0005;
+  color: #fff8f1;
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  backdrop-filter: blur(12px) saturate(140%);
+}
+.app-shell[data-operation="live"] .page-heading .primary:hover:not(:disabled) {
+  background: linear-gradient(150deg, #ffffff23, transparent 65%), #8b422e;
+  color: #fff;
+}
+@media (max-width: 700px) {
+  .app-shell[data-operation="live"] .page-heading {
+    align-items: flex-start;
+    justify-content: end;
+    flex-direction: column;
+    min-height: 188px;
+    border-radius: 16px;
+    background-image: linear-gradient(90deg, #100e16f0 2%, #100e1685 100%),
+      url("/photos/perfil-administrador.webp");
   }
 }
